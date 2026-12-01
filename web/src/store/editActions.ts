@@ -164,6 +164,8 @@ const ROOT_SCOPED_EDIT_REQUEST_TYPES = new Set<EditRequest["type"]>([
   "renameNestedSequence",
   "dissolveNestedSequence",
   "placeMedia",
+  "upsertEpisodeSegment",
+  "removeEpisodeSegment",
   "createFolder",
   "moveToFolder",
   "renameMedia",
@@ -428,13 +430,16 @@ export async function placeUserRoughCut(
 ) {
   if (items.length === 0) return;
   const trimmed = title.trim();
-  return applyAndRefresh({
-    type: "placeUserRoughCut",
-    items,
-    title: trimmed.length > 0 ? trimmed : undefined,
-    titleDurationFrames,
-    ...(afterSegmentId ? { afterSegmentId } : {}),
-  });
+  return applyAndRefresh(
+    {
+      type: "placeUserRoughCut",
+      items,
+      title: trimmed.length > 0 ? trimmed : undefined,
+      titleDurationFrames,
+      ...(afterSegmentId ? { afterSegmentId } : {}),
+    },
+    afterSegmentId ? { root: true } : undefined,
+  );
 }
 
 export async function upsertEpisodeSegment(segment: EpisodeSegment) {

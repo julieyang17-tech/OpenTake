@@ -295,6 +295,13 @@ interface UiState {
   /** Whether the video-export dialog (§2.4 / #112) is shown. */
   exportDialogOpen: boolean;
   setExportDialogOpen: (open: boolean) => void;
+  /** Optional episode segment pre-selected when opening the export dialog. */
+  exportSegmentId: string | null;
+  openExportDialogForSegment: (segmentId: string | null) => void;
+  /** Active episode segment highlighted in the workbench and timeline strip. */
+  activeSegmentId: string | null;
+  setActiveSegmentId: (segmentId: string | null) => void;
+  focusEpisodeSegment: (segment: { id: string; startFrame: number; endFrame: number }) => void;
   /** Visible progress owner for clip/range save-as operations. */
   saveAsProgress: SaveAsProgressState | null;
   setSaveAsProgress: (progress: SaveAsProgressState | null) => void;
@@ -496,7 +503,27 @@ export const createEditorUiStore = () => create<UiState>((set, get) => ({
   openSettingsPane: (settingsPane) => set({ settingsPane, settingsOpen: true }),
   setSettingsPane: (settingsPane) => set({ settingsPane }),
   exportDialogOpen: false,
-  setExportDialogOpen: (exportDialogOpen) => set({ exportDialogOpen }),
+  setExportDialogOpen: (exportDialogOpen) =>
+    set({ exportDialogOpen, exportSegmentId: null }),
+  exportSegmentId: null,
+  openExportDialogForSegment: (exportSegmentId) =>
+    set({ exportDialogOpen: true, exportSegmentId }),
+  activeSegmentId: null,
+  setActiveSegmentId: (activeSegmentId) => set({ activeSegmentId }),
+  focusEpisodeSegment: (segment) =>
+    set({
+      previewMediaId: null,
+      previewActiveTabId: PREVIEW_TIMELINE_TAB_ID,
+      currentFrame: segment.startFrame,
+      activeFrame: segment.startFrame,
+      selectedTimelineRange: {
+        startFrame: segment.startFrame,
+        endFrame: segment.endFrame,
+      },
+      selectedClipIds: new Set(),
+      selectedGap: null,
+      activeSegmentId: segment.id,
+    }),
   saveAsProgress: null,
   setSaveAsProgress: (saveAsProgress) => set({ saveAsProgress }),
   projectSettingsPrompt: null,
@@ -918,6 +945,8 @@ export const createEditorUiStore = () => create<UiState>((set, get) => ({
       cropAspectLock: "free",
       mediaPanelCurrentFolderId: null,
       pendingSwapClipId: null,
+      exportSegmentId: null,
+      activeSegmentId: null,
       projectSettingsPrompt: null,
       projectSettingsPromptResolver: null,
     });

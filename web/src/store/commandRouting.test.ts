@@ -727,6 +727,43 @@ describe("edit gesture command routing", () => {
     ]);
   });
 
+  it("episode segment commands and segment-chained rough cuts target the root timeline", async () => {
+    useEditorUiStore.getState().enterNestedSequence("sequence-a");
+
+    await upsertEpisodeSegment({
+      id: "intro",
+      name: "片头",
+      role: "intro",
+      startFrame: 0,
+      endFrame: 90,
+    });
+    await placeUserRoughCut(
+      [{ mediaRef: "media-a", mediaType: "video", durationFrames: 60, hasAudio: false }],
+      "正片",
+      30,
+      "intro",
+    );
+    await removeEpisodeSegment("intro");
+
+    expect(ipc.calls).toEqual([
+      {
+        type: "upsertEpisodeSegment",
+        segment: { id: "intro", name: "片头", role: "intro", startFrame: 0, endFrame: 90 },
+      },
+      {
+        type: "placeUserRoughCut",
+        items: [{ mediaRef: "media-a", mediaType: "video", durationFrames: 60, hasAudio: false }],
+        title: "正片",
+        titleDurationFrames: 30,
+        afterSegmentId: "intro",
+      },
+      {
+        type: "removeEpisodeSegment",
+        segmentId: "intro",
+      },
+    ]);
+  });
+
   it("nested clipboard reads, bounds, and paste target the active sequence", async () => {
     const childClip: Clip = {
       id: "child-a",

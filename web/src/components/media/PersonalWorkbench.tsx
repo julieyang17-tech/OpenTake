@@ -5,11 +5,13 @@
 
 import { useMemo, useState } from "react";
 import { useT } from "../../i18n";
+import { orderedEpisodeSegments } from "../../lib/episodeSegments";
 import { roughCutDurationFrames } from "../../lib/fieldProtection";
 import type { ClipType, UserRoughCutItemReq } from "../../lib/types";
 import * as edit from "../../store/editActions";
 import { useMediaStore } from "../../store/mediaStore";
 import { useProjectStore } from "../../store/projectStore";
+import { EpisodeSegmentManager } from "./EpisodeSegmentManager";
 
 const PLACABLE = new Set<ClipType>(["video", "audio", "image", "lottie"]);
 
@@ -17,6 +19,11 @@ export function PersonalWorkbench() {
   const t = useT();
   const items = useMediaStore((state) => state.items);
   const fps = useProjectStore((state) => state.timeline.fps);
+  const episodeSegments = useProjectStore((state) => state.timeline.episodeSegments);
+  const segments = useMemo(
+    () => orderedEpisodeSegments({ episodeSegments }),
+    [episodeSegments],
+  );
   const media = useMemo(
     () => items.filter((item) => PLACABLE.has(item.type) && !item.missing),
     [items],
@@ -24,8 +31,12 @@ export function PersonalWorkbench() {
   const [order, setOrder] = useState<string[]>([]);
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [title, setTitle] = useState("");
+  const [afterSegmentId, setAfterSegmentId] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const effectiveAfterSegment = segments.find((segment) => segment.id === afterSegmentId);
+  const effectiveAfterSegmentId = effectiveAfterSegment?.id ?? "";
 
   const known = new Set(media.map((item) => item.id));
   const shownIds = [
@@ -60,8 +71,17 @@ export function PersonalWorkbench() {
     setBusy(true);
     setMessage(null);
     try {
-      await edit.placeUserRoughCut(payload, title, Math.max(1, Math.trunc(fps > 0 ? fps * 5 : 150)));
-      setMessage(t("workbench.placed"));
+      await edit.placeUserRoughCut(
+        payload,
+        title,
+        Math.max(1, Math.trunc(fps > 0 ? fps * 5 : 150)),
+        effectiveAfterSegmentId || undefined,
+      );
+      setMessage(
+        effectiveAfterSegment
+          ? t("workbench.placedAfter", { name: effectiveAfterSegment.name })
+          : t("workbench.placed"),
+      );
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     } finally {
@@ -74,7 +94,7 @@ export function PersonalWorkbench() {
       aria-label={t("workbench.title")}
       style={{
         flex: "0 0 auto",
-        maxHeight: 240,
+        maxHeight: 340,
         overflow: "auto",
         padding: "8px 10px",
         borderBottom: "var(--bw-thin) solid var(--border-primary)",
@@ -128,6 +148,25 @@ export function PersonalWorkbench() {
           placeholder={t("workbench.titlePlaceholder")}
         />
       </label>
+      <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "var(--fs-xs)" }}>
+        {t("workbench.afterSegment")}
+        <select
+          aria-label={t("workbench.afterSegment")}
+          value={effectiveAfterSegmentId}
+          disabled={busy}
+          onChange={(event) => setAfterSegmentId(event.target.value)}
+        >
+          <option value="">{t("workbench.afterSegmentNone")}</option>
+          {segments.map((segment) => (
+            <option key={segment.id} value={segment.id}>
+              {t("workbench.afterSegmentOption", {
+                name: segment.name,
+                frame: segment.endFrame,
+              })}
+            </option>
+          ))}
+        </select>
+      </label>
       <button type="button" onClick={() => void place()} disabled={busy}>
         {t("workbench.place")}
       </button>
@@ -135,6 +174,7 @@ export function PersonalWorkbench() {
         {t("workbench.saveExport")}
       </p>
       {message ? <p style={{ margin: 0, fontSize: "var(--fs-xs)" }}>{message}</p> : null}
+      <EpisodeSegmentManager />
     </section>
   );
 }
