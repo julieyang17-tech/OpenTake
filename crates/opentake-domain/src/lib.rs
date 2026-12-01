@@ -71,8 +71,9 @@ pub use stabilization::{StabilizationKeyframe, StabilizationTrack, Stabilization
 pub use subtitle_export::{collect_caption_cues, export_srt, export_vtt, SubtitleCue};
 pub use text::{Fill, Rgba, Shadow, TextAlignment, TextLayout, TextStyle, TextStylePatch};
 pub use timeline::{
-    ClipLocation, NestedSequence, ScriptAssemblyPlan, ScriptAssemblySegment, Timeline, Track,
-    VoiceModelRecord,
+    episode_segments_overlap, recommended_main_segment_frames, segment_export_range, ClipLocation,
+    EpisodeSegment, EpisodeSegmentRole, NestedSequence, ScriptAssemblyPlan, ScriptAssemblySegment,
+    Timeline, Track, VoiceModelRecord,
 };
 pub use transform::{Crop, CropAspectLock, Point, Transform};
 pub use transition::{Transition, TransitionKind};

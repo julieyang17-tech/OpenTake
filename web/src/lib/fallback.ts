@@ -1812,11 +1812,47 @@ export function createFallbackStore(initialTimeline?: Timeline) {
           timeline.tracks[location[0]].clips[location[1]] = next;
           return result(true, "Set Protected Fields", [cmd.clipId]);
         }
+        case "upsertEpisodeSegment": {
+          const segment = {
+            ...cmd.segment,
+            id: cmd.segment.id.trim(),
+            name: cmd.segment.name.trim(),
+          };
+          if (!segment.id || !segment.name || segment.startFrame < 0 || segment.endFrame <= segment.startFrame) {
+            return result(false, "Upsert Episode Segment", []);
+          }
+          const existing = timeline.episodeSegments ?? [];
+          const overlaps = existing.some(
+            (other) =>
+              other.id !== segment.id &&
+              segment.startFrame < other.endFrame &&
+              other.startFrame < segment.endFrame,
+          );
+          if (overlaps) return result(false, "Upsert Episode Segment", []);
+          timeline.episodeSegments = [...existing.filter((other) => other.id !== segment.id), segment].sort(
+            (left, right) => left.startFrame - right.startFrame || left.id.localeCompare(right.id),
+          );
+          return result(true, "Upsert Episode Segment", [segment.id]);
+        }
+        case "removeEpisodeSegment": {
+          const existing = timeline.episodeSegments ?? [];
+          if (!existing.some((segment) => segment.id === cmd.segmentId)) {
+            return result(false, "Remove Episode Segment", []);
+          }
+          timeline.episodeSegments = existing.filter((segment) => segment.id !== cmd.segmentId);
+          return result(true, "Remove Episode Segment", [cmd.segmentId]);
+        }
         case "placeUserRoughCut": {
           if (cmd.items.length === 0) return result(false, "Place User Rough Cut", []);
           const title = cmd.title?.trim();
           if (title && cmd.titleDurationFrames < 1) return result(false, "Place User Rough Cut", []);
-          let cursor = 0;
+          let origin = 0;
+          if (cmd.afterSegmentId) {
+            const segment = (timeline.episodeSegments ?? []).find((item) => item.id === cmd.afterSegmentId);
+            if (!segment) return result(false, "Place User Rough Cut", []);
+            origin = segment.endFrame;
+          }
+          let cursor = origin;
           const placed: Clip[] = [];
           const linkedAudio: Clip[] = [];
           for (const item of cmd.items) {
@@ -1841,30 +1877,54 @@ export function createFallbackStore(initialTimeline?: Timeline) {
           const visual = placed.filter((clip) => clip.mediaType !== "audio");
           const audio = [...placed.filter((clip) => clip.mediaType === "audio"), ...linkedAudio];
           const affected: string[] = [];
+          const continueExisting = Boolean(cmd.afterSegmentId);
           if (visual.length > 0) {
-            timeline.tracks.unshift({
-              id: nextTrackId(),
-              type: "video",
-              muted: false,
-              hidden: false,
-              syncLocked: true,
-              clips: visual,
-            });
+            const existing = continueExisting
+              ? timeline.tracks.find((track) => track.type !== "audio")
+              : undefined;
+            if (existing) {
+              existing.clips.push(...visual);
+            } else if (continueExisting) {
+              timeline.tracks.push({
+                id: nextTrackId(),
+                type: "video",
+                muted: false,
+                hidden: false,
+                syncLocked: true,
+                clips: visual,
+              });
+            } else {
+              timeline.tracks.unshift({
+                id: nextTrackId(),
+                type: "video",
+                muted: false,
+                hidden: false,
+                syncLocked: true,
+                clips: visual,
+              });
+            }
             affected.push(...visual.map((clip) => clip.id));
           }
           if (audio.length > 0) {
-            timeline.tracks.push({
-              id: nextTrackId(),
-              type: "audio",
-              muted: false,
-              hidden: false,
-              syncLocked: true,
-              clips: audio,
-            });
+            const existing = continueExisting
+              ? timeline.tracks.find((track) => track.type === "audio")
+              : undefined;
+            if (existing) {
+              existing.clips.push(...audio);
+            } else {
+              timeline.tracks.push({
+                id: nextTrackId(),
+                type: "audio",
+                muted: false,
+                hidden: false,
+                syncLocked: true,
+                clips: audio,
+              });
+            }
             affected.push(...audio.map((clip) => clip.id));
           }
           if (title) {
-            const text = newClip(nextId(), "", "text", 0, cmd.titleDurationFrames);
+            const text = newClip(nextId(), "", "text", origin, cmd.titleDurationFrames);
             text.textContent = title;
             text.textStyle = {
               fontName: "Helvetica-Bold",

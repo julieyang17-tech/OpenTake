@@ -32,6 +32,7 @@ import type {
   ColorGradeInput,
   Crop,
   EffectInput,
+  EpisodeSegment,
   EditResult,
   EditRequest,
   FrameRangeReq,
@@ -87,6 +88,8 @@ export const EDIT_GESTURE_COMMAND_MATRIX = [
   { gesture: "inspector property commit", action: "setClipProperties", requestType: "setClipProperties", backend: "SetClipProperties" },
   { gesture: "protect manual text or position", action: "setProtectedFields", requestType: "setProtectedFields", backend: "SetProtectedFields" },
   { gesture: "place user-ordered rough cut", action: "placeUserRoughCut", requestType: "placeUserRoughCut", backend: "PlaceUserRoughCut" },
+  { gesture: "name an episode segment", action: "upsertEpisodeSegment", requestType: "upsertEpisodeSegment", backend: "UpsertEpisodeSegment" },
+  { gesture: "remove an episode segment", action: "removeEpisodeSegment", requestType: "removeEpisodeSegment", backend: "RemoveEpisodeSegment" },
   { gesture: "canvas transform commit", action: "setTransformAtFrame", requestType: "setTransformAtFrame", backend: "SetTransformAtFrame" },
   { gesture: "replace keyframe lane", action: "setKeyframes", requestType: "setKeyframes", backend: "SetKeyframes" },
   { gesture: "stamp keyframe", action: "stampKeyframe", requestType: "stampKeyframe", backend: "StampKeyframe" },
@@ -421,6 +424,7 @@ export async function placeUserRoughCut(
   items: UserRoughCutItemReq[],
   title: string,
   titleDurationFrames: number,
+  afterSegmentId?: string,
 ) {
   if (items.length === 0) return;
   const trimmed = title.trim();
@@ -429,7 +433,16 @@ export async function placeUserRoughCut(
     items,
     title: trimmed.length > 0 ? trimmed : undefined,
     titleDurationFrames,
+    ...(afterSegmentId ? { afterSegmentId } : {}),
   });
+}
+
+export async function upsertEpisodeSegment(segment: EpisodeSegment) {
+  return applyAndRefresh({ type: "upsertEpisodeSegment", segment });
+}
+
+export async function removeEpisodeSegment(segmentId: string) {
+  return applyAndRefresh({ type: "removeEpisodeSegment", segmentId });
 }
 
 /** Commit one on-canvas transform gesture at an absolute timeline frame.

@@ -82,6 +82,8 @@ import {
   setClipProperties,
   setProtectedFields,
   placeUserRoughCut,
+  upsertEpisodeSegment,
+  removeEpisodeSegment,
   setColorGrade,
   setLut,
   setLoudnessNormalization,
@@ -307,6 +309,17 @@ describe("edit gesture command routing", () => {
           "标题",
           30,
         ),
+    );
+    await route(
+      {
+        type: "upsertEpisodeSegment",
+        segment: { id: "intro", name: "片头", role: "intro", startFrame: 0, endFrame: 90 },
+      },
+      () => upsertEpisodeSegment({ id: "intro", name: "片头", role: "intro", startFrame: 0, endFrame: 90 }),
+    );
+    await route(
+      { type: "removeEpisodeSegment", segmentId: "intro" },
+      () => removeEpisodeSegment("intro"),
     );
     await route(
       { type: "setTransformAtFrame", clipId: "clip-a", frame: 15, transform },

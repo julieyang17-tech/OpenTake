@@ -33,6 +33,7 @@ pub struct PlannedRoughCutClip {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlannedTitle {
     pub content: String,
+    pub start_frame: i32,
     pub duration_frames: i32,
     pub text_style: TextStyle,
     pub transform: Transform,
@@ -60,11 +61,18 @@ pub fn plan_user_rough_cut(
     items: &[UserRoughCutItem],
     title: Option<String>,
     title_duration_frames: i32,
+    start_frame: i32,
 ) -> Result<PlannedRoughCut, RoughCutError> {
     if items.is_empty() {
         return Err(RoughCutError::Empty);
     }
-    let mut cursor: i32 = 0;
+    if start_frame < 0 {
+        return Err(RoughCutError::InvalidItem {
+            index: 0,
+            reason: "start frame is negative".into(),
+        });
+    }
+    let mut cursor: i32 = start_frame;
     let mut clips = Vec::with_capacity(items.len());
     for (index, item) in items.iter().enumerate() {
         if item.media_ref.trim().is_empty() {
@@ -118,6 +126,7 @@ pub fn plan_user_rough_cut(
                 };
                 Some(PlannedTitle {
                     content,
+                    start_frame,
                     duration_frames: title_duration_frames,
                     text_style,
                     transform: Transform::default(),
@@ -158,6 +167,7 @@ mod tests {
             ],
             None,
             0,
+            0,
         )
         .unwrap();
         let starts: Vec<_> = plan.clips.iter().map(|clip| clip.start_frame).collect();
@@ -175,8 +185,22 @@ mod tests {
             &[item("shot", ClipType::Video, 10, false)],
             Some("  ".into()),
             30,
+            0,
         )
         .unwrap();
         assert!(plan.title.is_none());
+    }
+
+    #[test]
+    fn continues_from_the_previous_segment_instead_of_frame_zero() {
+        let plan = plan_user_rough_cut(
+            &[item("shot", ClipType::Video, 20, false)],
+            Some("下一段".into()),
+            15,
+            90,
+        )
+        .unwrap();
+        assert_eq!(plan.clips[0].start_frame, 90);
+        assert_eq!(plan.title.as_ref().unwrap().start_frame, 90);
     }
 }

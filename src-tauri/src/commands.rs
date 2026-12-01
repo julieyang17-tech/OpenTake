@@ -30,9 +30,9 @@ use opentake_ops::{
 };
 
 use opentake_domain::{
-    AnimPair, AudioDenoise, ChromaKey, Clip, ClipType, ColorGrade, Crop, Effect, Interpolation,
-    Keyframe, KeyframeTrack, LoudnessNormalization, LutReference, Mask, ProtectedField,
-    StabilizationTrack, TextStyle, TextStylePatch, Transform, TransitionKind,
+    AnimPair, AudioDenoise, ChromaKey, Clip, ClipType, ColorGrade, Crop, Effect, EpisodeSegment,
+    Interpolation, Keyframe, KeyframeTrack, LoudnessNormalization, LutReference, Mask,
+    ProtectedField, StabilizationTrack, TextStyle, TextStylePatch, Transform, TransitionKind,
 };
 
 const MAX_CONCURRENT_PROJECT_PREPARES: usize = 4;
@@ -1434,7 +1434,13 @@ pub enum EditRequest {
         items: Vec<UserRoughCutItemDto>,
         title: Option<String>,
         title_duration_frames: i32,
+        #[serde(default)]
+        after_segment_id: Option<String>,
     },
+    #[serde(rename_all = "camelCase")]
+    UpsertEpisodeSegment { segment: EpisodeSegment },
+    #[serde(rename_all = "camelCase")]
+    RemoveEpisodeSegment { segment_id: String },
     #[serde(rename_all = "camelCase")]
     SetTransformAtFrame {
         clip_id: String,
@@ -1693,6 +1699,7 @@ impl EditRequest {
                 items,
                 title,
                 title_duration_frames,
+                after_segment_id,
             } => EditCommand::PlaceUserRoughCut {
                 items: items
                     .into_iter()
@@ -1700,7 +1707,14 @@ impl EditRequest {
                     .collect(),
                 title,
                 title_duration_frames,
+                after_segment_id,
             },
+            EditRequest::UpsertEpisodeSegment { segment } => {
+                EditCommand::UpsertEpisodeSegment { segment }
+            }
+            EditRequest::RemoveEpisodeSegment { segment_id } => {
+                EditCommand::RemoveEpisodeSegment { segment_id }
+            }
             EditRequest::SetTransformAtFrame {
                 clip_id,
                 frame,
@@ -3588,6 +3602,8 @@ mod edit_request_serde_tests {
             EditRequest::SetClipProperties { .. } => "SetClipProperties",
             EditRequest::SetProtectedFields { .. } => "SetProtectedFields",
             EditRequest::PlaceUserRoughCut { .. } => "PlaceUserRoughCut",
+            EditRequest::UpsertEpisodeSegment { .. } => "UpsertEpisodeSegment",
+            EditRequest::RemoveEpisodeSegment { .. } => "RemoveEpisodeSegment",
             EditRequest::SetTransformAtFrame { .. } => "SetTransformAtFrame",
             EditRequest::SetKeyframes { .. } => "SetKeyframes",
             EditRequest::StampKeyframe { .. } => "StampKeyframe",
@@ -3662,6 +3678,14 @@ mod edit_request_serde_tests {
                 | ("SetClipProperties", EditCommand::SetClipProperties { .. })
                 | ("SetProtectedFields", EditCommand::SetProtectedFields { .. })
                 | ("PlaceUserRoughCut", EditCommand::PlaceUserRoughCut { .. })
+                | (
+                    "UpsertEpisodeSegment",
+                    EditCommand::UpsertEpisodeSegment { .. }
+                )
+                | (
+                    "RemoveEpisodeSegment",
+                    EditCommand::RemoveEpisodeSegment { .. }
+                )
                 | (
                     "SetTransformAtFrame",
                     EditCommand::SetTransformAtFrame { .. }
@@ -3781,6 +3805,14 @@ mod edit_request_serde_tests {
             (
                 r#"{"type":"placeUserRoughCut","items":[{"mediaRef":"m","mediaType":"video","durationFrames":1,"hasAudio":false}],"titleDurationFrames":1}"#,
                 "PlaceUserRoughCut",
+            ),
+            (
+                r#"{"type":"upsertEpisodeSegment","segment":{"id":"intro","name":"片头","role":"intro","startFrame":0,"endFrame":90}}"#,
+                "UpsertEpisodeSegment",
+            ),
+            (
+                r#"{"type":"removeEpisodeSegment","segmentId":"intro"}"#,
+                "RemoveEpisodeSegment",
             ),
             (
                 r#"{"type":"setTransformAtFrame","clipId":"c","frame":1,"transform":{"centerX":0.5,"centerY":0.5,"width":1.0,"height":1.0,"rotation":0.0,"flipHorizontal":false,"flipVertical":false}}"#,
@@ -3904,7 +3936,7 @@ mod edit_request_serde_tests {
             ),
         ];
 
-        assert_eq!(cases.len(), 58);
+        assert_eq!(cases.len(), 60);
         for (json, expected_route) in cases {
             let mut hostile = serde_json::from_str::<serde_json::Value>(json).unwrap();
             hostile
@@ -4243,11 +4275,13 @@ mod edit_request_serde_tests {
                 items,
                 title,
                 title_duration_frames,
+                after_segment_id,
             } => {
                 assert_eq!(items.len(), 1);
                 assert_eq!(items[0].media_ref, "synth");
                 assert_eq!(title.as_deref(), Some("标题"));
                 assert_eq!(title_duration_frames, 30);
+                assert_eq!(after_segment_id, None);
             }
             other => panic!("expected PlaceUserRoughCut, got {other:?}"),
         }

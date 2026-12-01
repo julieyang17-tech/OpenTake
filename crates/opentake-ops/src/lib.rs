@@ -16,6 +16,7 @@
 //! Ids for new entities are injected via [`IdGen`] (this leaf crate avoids a
 //! `uuid` dependency); tests use the deterministic [`SeqIdGen`].
 
+pub mod ai_scope;
 pub mod command;
 pub mod editor_state;
 pub mod engines;
@@ -31,6 +32,10 @@ pub use engines::{
 };
 
 // --- Command layer ---
+pub use ai_scope::{
+    ai_edit_stays_within_scope, apply_ai_edit, assess_ai_edit, force_ai_field_locks,
+    implied_ai_scope, resolve_ai_scope, AiEditScope,
+};
 pub use command::{
     apply, CaptionEntry, CaptionTranslationChange, ClipEntry, ClipProperties,
     ClipPropertyAssignment, EditCommand, EditError, EditResult, FolderCreateEntry, FolderMoveEntry,

@@ -1036,6 +1036,7 @@ impl TauriGenerationBridge {
                         out_path: output.to_string_lossy().into_owned(),
                         codec: crate::export::ExportCodec::default(),
                         quality: crate::export::ExportQuality::default(),
+                        segment_id: None,
                     },
                     crate::export::ExportRunOptions {
                         external_cancel: Some(export_cancel),

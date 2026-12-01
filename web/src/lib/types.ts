@@ -113,6 +113,17 @@ export interface Transition {
   durationFrames: number;
 }
 
+export type EpisodeSegmentRole = "intro" | "main";
+
+/** Half-open `[startFrame, endFrame)` section of one episode. */
+export interface EpisodeSegment {
+  id: string;
+  name: string;
+  role: EpisodeSegmentRole;
+  startFrame: number;
+  endFrame: number;
+}
+
 export interface Timeline {
   fps: number; // default 30
   width: number; // default 1920
@@ -121,6 +132,7 @@ export interface Timeline {
   nestedSequences?: NestedSequence[];
   scriptAssemblyPlans?: ScriptAssemblyPlan[];
   voiceModels?: VoiceModelRecord[];
+  episodeSegments?: EpisodeSegment[];
   tracks: Track[];
 }
 
@@ -632,7 +644,10 @@ export type EditRequest =
       items: UserRoughCutItemReq[];
       title?: string;
       titleDurationFrames: number;
+      afterSegmentId?: string;
     }
+  | { type: "upsertEpisodeSegment"; segment: EpisodeSegment }
+  | { type: "removeEpisodeSegment"; segmentId: string }
   | { type: "setTransformAtFrame"; clipId: string; frame: number; transform: Transform }
   | { type: "setKeyframes"; clipId: string; property: KeyframeProperty; payload: KeyframePayloadReq }
   | { type: "stampKeyframe"; clipId: string; property: KeyframeProperty; frame: number }

@@ -934,13 +934,23 @@ pub enum EditCommand {
         clip_id: String,
         fields: Vec<opentake_domain::ProtectedField>,
     },
-    /// Place the caller's media in the given order on fresh tracks, with an
-    /// optional title the caller wrote. Does not classify or reorder.
+    /// Place the caller's media in the given order, with an optional title the
+    /// caller wrote. Does not classify or reorder. `after_segment_id` appends
+    /// the cut at that segment's end on the tracks already in the timeline.
+    /// `None` keeps the original behavior: new tracks starting at frame 0.
     PlaceUserRoughCut {
         items: Vec<crate::workbench::UserRoughCutItem>,
         title: Option<String>,
         title_duration_frames: i32,
+        after_segment_id: Option<String>,
     },
+    /// Insert or replace one named episode section. Overlapping ranges are
+    /// refused. This is a manual structure edit and is not an AI rebuild.
+    UpsertEpisodeSegment {
+        segment: opentake_domain::EpisodeSegment,
+    },
+    /// Remove one named episode section. Missing ids are an error.
+    RemoveEpisodeSegment { segment_id: String },
     /// Apply clip-specific property bundles as one atomic undoable edit. This is
     /// used when a shared partial transform has to be resolved against each
     /// source clip's current aspect ratio before committing.
@@ -1362,7 +1372,19 @@ pub fn apply(
             items,
             title,
             title_duration_frames,
-        } => place_user_rough_cut(state, items, title, title_duration_frames, ids),
+            after_segment_id,
+        } => place_user_rough_cut(
+            state,
+            items,
+            title,
+            title_duration_frames,
+            after_segment_id,
+            ids,
+        ),
+        EditCommand::UpsertEpisodeSegment { segment } => upsert_episode_segment(state, segment),
+        EditCommand::RemoveEpisodeSegment { segment_id } => {
+            remove_episode_segment(state, segment_id)
+        }
         EditCommand::SetClipPropertiesPerClip { assignments } => {
             set_clip_properties_per_clip(state, assignments)
         }
@@ -1735,6 +1757,8 @@ fn edit_nested_sequence(
             | EditCommand::ApplyScriptAssemblyPlan { .. }
             | EditCommand::SaveVoiceModel { .. }
             | EditCommand::RevokeVoiceModel { .. }
+            | EditCommand::UpsertEpisodeSegment { .. }
+            | EditCommand::RemoveEpisodeSegment { .. }
     ) {
         return Err(EditError::Invalid(
             "nested-sequence, media-library, and project-settings commands must target the root timeline".into(),
@@ -4105,14 +4129,97 @@ fn set_protected_fields(
     )
 }
 
+fn upsert_episode_segment(
+    state: &mut EditorState,
+    mut segment: opentake_domain::EpisodeSegment,
+) -> Result<EditResult, EditError> {
+    segment.id = segment.id.trim().to_string();
+    segment.name = segment.name.trim().to_string();
+    segment.validate().map_err(EditError::Invalid)?;
+    if state.timeline.episode_segments.iter().any(|other| {
+        other.id != segment.id && opentake_domain::episode_segments_overlap(other, &segment)
+    }) {
+        return Err(EditError::Invalid(format!(
+            "segment {} overlaps another segment",
+            segment.id
+        )));
+    }
+    let segment_id = segment.id.clone();
+    transact(
+        state,
+        "Upsert Episode Segment",
+        move |_| format!("Updated segment {segment_id}"),
+        move |st| {
+            if let Some(existing) = st
+                .timeline
+                .episode_segments
+                .iter_mut()
+                .find(|existing| existing.id == segment.id)
+            {
+                *existing = segment.clone();
+            } else {
+                st.timeline.episode_segments.push(segment.clone());
+            }
+            st.timeline.episode_segments.sort_by(|left, right| {
+                left.start_frame
+                    .cmp(&right.start_frame)
+                    .then(left.id.cmp(&right.id))
+            });
+            Ok(vec![segment.id.clone()])
+        },
+    )
+}
+
+fn remove_episode_segment(
+    state: &mut EditorState,
+    segment_id: String,
+) -> Result<EditResult, EditError> {
+    if !state
+        .timeline
+        .episode_segments
+        .iter()
+        .any(|segment| segment.id == segment_id)
+    {
+        return Err(EditError::Invalid(format!(
+            "segment not found: {segment_id}"
+        )));
+    }
+    let summary_id = segment_id.clone();
+    transact(
+        state,
+        "Remove Episode Segment",
+        move |_| format!("Removed segment {summary_id}"),
+        move |st| {
+            st.timeline
+                .episode_segments
+                .retain(|segment| segment.id != segment_id);
+            Ok(vec![segment_id])
+        },
+    )
+}
+
 fn place_user_rough_cut(
     state: &mut EditorState,
     items: Vec<crate::workbench::UserRoughCutItem>,
     title: Option<String>,
     title_duration_frames: i32,
+    after_segment_id: Option<String>,
     ids: &dyn IdGen,
 ) -> Result<EditResult, EditError> {
-    let plan = crate::workbench::plan_user_rough_cut(&items, title, title_duration_frames)
+    let origin = if let Some(segment_id) = after_segment_id.as_deref() {
+        state
+            .timeline
+            .episode_segments
+            .iter()
+            .find(|segment| segment.id == segment_id)
+            .map(|segment| segment.end_frame)
+            .ok_or_else(|| {
+                EditError::Invalid(format!("rough cut segment was not found: {segment_id}"))
+            })?
+    } else {
+        0
+    };
+    let plan = crate::workbench::plan_user_rough_cut(&items, title, title_duration_frames, origin)
         .map_err(|error| {
             EditError::Invalid(match error {
                 crate::workbench::RoughCutError::Empty => {
@@ -4134,20 +4241,54 @@ fn place_user_rough_cut(
         .clips
         .iter()
         .any(|clip| clip.media_type == ClipType::Audio);
+    let continue_existing = after_segment_id.is_some();
     transact(
         state,
         "Place User Rough Cut",
         |added| format!("Placed {} rough-cut clip(s)", added.len()),
         move |st| {
-            let visual_track_id = has_visual.then(|| {
+            let visual_track_id = if !has_visual {
+                None
+            } else if continue_existing {
+                if let Some(existing) = st
+                    .timeline
+                    .tracks
+                    .iter()
+                    .find(|track| track.kind != ClipType::Audio)
+                {
+                    Some(existing.id.clone())
+                } else {
+                    let at = st.timeline.tracks.len();
+                    let index = ops::insert_track(&mut st.timeline, at, ClipType::Video, ids);
+                    Some(st.timeline.tracks[index].id.clone())
+                }
+            } else {
                 let index = ops::insert_track(&mut st.timeline, 0, ClipType::Video, ids);
-                st.timeline.tracks[index].id.clone()
-            });
-            let audio_track_id = has_audio_only.then(|| {
-                let at = st.timeline.tracks.len();
-                let index = ops::insert_track(&mut st.timeline, at, ClipType::Audio, ids);
-                st.timeline.tracks[index].id.clone()
-            });
+                Some(st.timeline.tracks[index].id.clone())
+            };
+            let needs_linked_audio = plan.clips.iter().any(|clip| clip.add_linked_audio);
+            let audio_track_id = if continue_existing {
+                if let Some(existing) = st
+                    .timeline
+                    .tracks
+                    .iter()
+                    .find(|track| track.kind == ClipType::Audio)
+                {
+                    Some(existing.id.clone())
+                } else if has_audio_only || needs_linked_audio {
+                    let at = st.timeline.tracks.len();
+                    let index = ops::insert_track(&mut st.timeline, at, ClipType::Audio, ids);
+                    Some(st.timeline.tracks[index].id.clone())
+                } else {
+                    None
+                }
+            } else {
+                has_audio_only.then(|| {
+                    let at = st.timeline.tracks.len();
+                    let index = ops::insert_track(&mut st.timeline, at, ClipType::Audio, ids);
+                    st.timeline.tracks[index].id.clone()
+                })
+            };
             let mut placed = Vec::new();
             for clip in &plan.clips {
                 let track_id = if clip.media_type == ClipType::Audio {
@@ -4180,7 +4321,13 @@ fn place_user_rough_cut(
                         "rough cut track disappeared before placement".into(),
                     ));
                 };
-                let added = ops::place_clip(&mut st.timeline, &spec, track_index, None, ids);
+                let linked_audio = if continue_existing {
+                    audio_track_id.as_ref().and_then(|id| st.track_index(id))
+                } else {
+                    None
+                };
+                let added =
+                    ops::place_clip(&mut st.timeline, &spec, track_index, linked_audio, ids);
                 if added.is_empty() {
                     return Err(EditError::Invalid(format!(
                         "could not place rough cut item {}",
@@ -4197,7 +4344,7 @@ fn place_user_rough_cut(
                     media_type: ClipType::Text,
                     source_clip_type: ClipType::Text,
                     track_index: index,
-                    start_frame: 0,
+                    start_frame: title.start_frame,
                     duration_frames: title.duration_frames,
                     trim_start_frame: None,
                     trim_end_frame: None,
@@ -9451,6 +9598,7 @@ mod user_rough_cut_tests {
                 ],
                 title: Some("合成标题".into()),
                 title_duration_frames: 20,
+                after_segment_id: None,
             },
             &ids,
         )
@@ -9481,5 +9629,127 @@ mod user_rough_cut_tests {
             .iter()
             .filter(|track| track.kind == ClipType::Audio)
             .any(|track| track.clips.iter().any(|clip| clip.media_ref == "synth-a")));
+    }
+
+    #[test]
+    fn rough_cut_can_continue_after_the_previous_segment() {
+        let mut state = EditorState::default();
+        let ids = SeqIdGen::default();
+        apply(
+            &mut state,
+            EditCommand::UpsertEpisodeSegment {
+                segment: opentake_domain::EpisodeSegment {
+                    id: "intro".into(),
+                    name: "片头".into(),
+                    role: opentake_domain::EpisodeSegmentRole::Intro,
+                    start_frame: 0,
+                    end_frame: 90,
+                },
+            },
+            &ids,
+        )
+        .unwrap();
+        apply(
+            &mut state,
+            EditCommand::UpsertEpisodeSegment {
+                segment: opentake_domain::EpisodeSegment {
+                    id: "main-1".into(),
+                    name: "主体一".into(),
+                    role: opentake_domain::EpisodeSegmentRole::Main,
+                    start_frame: 90,
+                    end_frame: 90 + 4 * 60 * 30,
+                },
+            },
+            &ids,
+        )
+        .unwrap();
+        let overlap = apply(
+            &mut state,
+            EditCommand::UpsertEpisodeSegment {
+                segment: opentake_domain::EpisodeSegment {
+                    id: "overlap".into(),
+                    name: "重叠".into(),
+                    role: opentake_domain::EpisodeSegmentRole::Main,
+                    start_frame: 80,
+                    end_frame: 100,
+                },
+            },
+            &ids,
+        );
+        assert!(overlap.is_err(), "{overlap:?}");
+        let mut intro_track = opentake_domain::Track::new("video-1", ClipType::Video);
+        intro_track.clips.push(opentake_domain::Clip::new(
+            "intro-clip",
+            "intro-media",
+            0,
+            90,
+        ));
+        state.timeline.tracks.push(intro_track);
+        let mut audio = opentake_domain::Track::new("audio-1", ClipType::Audio);
+        audio.clips.push(opentake_domain::Clip::new(
+            "intro-audio",
+            "intro-media",
+            0,
+            90,
+        ));
+        state.timeline.tracks.push(audio);
+
+        apply(
+            &mut state,
+            EditCommand::PlaceUserRoughCut {
+                items: vec![UserRoughCutItem {
+                    media_ref: "main-shot".into(),
+                    media_type: ClipType::Video,
+                    duration_frames: 40,
+                    has_audio: true,
+                }],
+                title: Some("主体".into()),
+                title_duration_frames: 20,
+                after_segment_id: Some("intro".into()),
+            },
+            &ids,
+        )
+        .unwrap();
+
+        let video = state
+            .timeline
+            .tracks
+            .iter()
+            .find(|track| track.id == "video-1")
+            .unwrap();
+        assert_eq!(video.clips.len(), 2);
+        assert_eq!(video.clips[1].media_ref, "main-shot");
+        assert_eq!(video.clips[1].start_frame, 90);
+        let audio = state
+            .timeline
+            .tracks
+            .iter()
+            .find(|track| track.id == "audio-1")
+            .unwrap();
+        assert!(audio.clips.iter().any(|clip| clip.start_frame == 90));
+        let title = state
+            .timeline
+            .tracks
+            .iter()
+            .flat_map(|track| &track.clips)
+            .find(|clip| clip.media_type == ClipType::Text)
+            .unwrap();
+        assert_eq!(title.start_frame, 90);
+        assert!(apply(
+            &mut state,
+            EditCommand::PlaceUserRoughCut {
+                items: vec![UserRoughCutItem {
+                    media_ref: "missing".into(),
+                    media_type: ClipType::Video,
+                    duration_frames: 10,
+                    has_audio: false,
+                }],
+                title: None,
+                title_duration_frames: 1,
+                after_segment_id: Some("does-not-exist".into()),
+            },
+            &ids,
+        )
+        .is_err());
     }
 }

@@ -567,6 +567,8 @@ export interface ExportRequest {
   outPath: string;
   codec: ExportCodec;
   quality: ExportQuality;
+  /** Export this episode segment. Omit it to export the whole timeline. */
+  segmentId?: string;
 }
 
 /** Summary of a completed export (mirror of Rust `ExportSummary`). */

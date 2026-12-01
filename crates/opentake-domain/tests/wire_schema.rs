@@ -3,7 +3,8 @@ use std::collections::BTreeSet;
 use opentake_domain::{
     AnimPair, AudioDenoise, CaptionTranslationInput, ChromaKey, Clip, ClipType, ColorGrade, Crop,
     DenoiseMode, Effect, Fill, Interpolation, Keyframe, KeyframeTrack, LoudnessNormalization,
-    LutReference, Mask, Rgba, Shadow, StabilizationKeyframe, StabilizationTrack, TextAlignment,
+    LutReference, Mask, ProtectedField, Rgba, Shadow, StabilizationKeyframe, StabilizationTrack,
+    TextAlignment,
     TextStyle, Track, Transform, Transition, TransitionKind,
 };
 use serde::Serialize;
@@ -76,6 +77,7 @@ fn full_clip() -> Clip {
     clip.link_group_id = Some("link".to_owned());
     clip.caption_group_id = Some("caption".to_owned());
     clip.nested_sequence_id = Some("sequence".to_owned());
+    clip.protected_fields = vec![ProtectedField::TextFontSize];
     clip.text_content = Some("text".to_owned());
     clip.text_style = Some(full_text_style());
     clip.caption_translation_input = Some(CaptionTranslationInput {

@@ -6,8 +6,9 @@ mod common;
 use std::path::Path;
 
 use opentake_domain::{
-    Clip, ClipType, MediaManifest, MediaManifestEntry, MediaSource, ProtectedField, Rgba,
-    TextAlignment, TextStyle, Timeline, Track, Transition, TransitionKind,
+    Clip, ClipType, EpisodeSegment, EpisodeSegmentRole, MediaManifest, MediaManifestEntry,
+    MediaSource, ProtectedField, Rgba, TextAlignment, TextStyle, Timeline, Track, Transition,
+    TransitionKind,
 };
 use opentake_project::{GenerationLog, GenerationLogEntry, Project};
 
@@ -399,4 +400,53 @@ fn protected_text_fields_survive_save_and_reopen() {
             ProtectedField::TransformPosition,
         ]
     );
+}
+
+#[test]
+fn episode_segments_survive_save_and_reopen() {
+    let tmp = TempDir::new("episode-segments");
+    let bundle = tmp.child("Segments.opentake");
+    let mut project = Project::new(bundle.clone());
+    let mut timeline = Timeline::new();
+    timeline.fps = 30;
+    timeline.episode_segments = vec![
+        EpisodeSegment {
+            id: "intro".into(),
+            name: "片头".into(),
+            role: EpisodeSegmentRole::Intro,
+            start_frame: 0,
+            end_frame: 90,
+        },
+        EpisodeSegment {
+            id: "main-1".into(),
+            name: "主体一".into(),
+            role: EpisodeSegmentRole::Main,
+            start_frame: 90,
+            end_frame: 90 + 4 * 60 * 30,
+        },
+    ];
+    project.timeline = timeline;
+    project.save().expect("save segments");
+    let reopened = Project::open(&bundle).expect("reopen segments");
+    assert!(!reopened.compatibility().is_read_only());
+    assert_eq!(reopened.timeline.episode_segments, project_segments());
+}
+
+fn project_segments() -> Vec<EpisodeSegment> {
+    vec![
+        EpisodeSegment {
+            id: "intro".into(),
+            name: "片头".into(),
+            role: EpisodeSegmentRole::Intro,
+            start_frame: 0,
+            end_frame: 90,
+        },
+        EpisodeSegment {
+            id: "main-1".into(),
+            name: "主体一".into(),
+            role: EpisodeSegmentRole::Main,
+            start_frame: 90,
+            end_frame: 90 + 4 * 60 * 30,
+        },
+    ]
 }
