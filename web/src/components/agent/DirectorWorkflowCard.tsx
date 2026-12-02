@@ -37,6 +37,11 @@ import {
   formatSegmentRangeSummary,
   orderedEpisodeSegments,
 } from "../../lib/episodeSegments";
+import {
+  captureTimelineSnapshot,
+  diffTimelineSnapshots,
+  type TimelineEditSnapshot,
+} from "../../lib/rangeLockedPatch";
 import { getStylePack, isConcreteStylePackId } from "../../lib/stylePacks";
 import {
   activateStylePackQuickTool,
@@ -48,8 +53,10 @@ import {
 import type { ChatMessage } from "../../lib/types";
 import { useDirectorMemoryStore } from "../../store/directorMemoryStore";
 import { useDirectorStore } from "../../store/directorStore";
+import * as edit from "../../store/editActions";
 import { useMediaStore } from "../../store/mediaStore";
 import { useProjectStore } from "../../store/projectStore";
+import { useTimelineLockStore } from "../../store/timelineLockStore";
 import { useEditorUiStore } from "../../store/uiStore";
 
 const chipStyle = {
@@ -136,6 +143,9 @@ export function DirectorWorkflowCard({
   const [profileDraft, setProfileDraft] = useState<DirectorSeriesProfile>(seriesProfile);
   const [noteCategory, setNoteCategory] = useState<DirectorMemoryCategory>("pacing");
   const [noteDraft, setNoteDraft] = useState("");
+  const [beforeEditSnapshot, setBeforeEditSnapshot] = useState<TimelineEditSnapshot | null>(null);
+  const lockedSegmentIds = useTimelineLockStore((state) => state.lockedSegmentIds);
+  const toggleSegmentLock = useTimelineLockStore((state) => state.toggleSegmentLock);
 
   useEffect(() => {
     setProfileDraft(seriesProfile);
@@ -188,6 +198,13 @@ export function DirectorWorkflowCard({
     orderedSegments.find((segment) => segment.id === targetSegmentId) ??
     orderedSegments[0] ??
     null;
+  const activeSegmentLocked =
+    activeSegment !== null && lockedSegmentIds.includes(activeSegment.id);
+  const currentSnapshot = useMemo(() => captureTimelineSnapshot(timeline), [timeline]);
+  const postEditDiff = useMemo(
+    () => (beforeEditSnapshot ? diffTimelineSnapshots(beforeEditSnapshot, currentSnapshot) : null),
+    [beforeEditSnapshot, currentSnapshot],
+  );
 
   const openSegmentsPanel = () => {
     const ui = useEditorUiStore.getState();
@@ -1039,20 +1056,94 @@ export function DirectorWorkflowCard({
                     <button
                       type="button"
                       style={chipStyle}
-                      disabled={!canSendDirect || interactionLocked || !activeSegment}
-                      onClick={() => void onSendPrompt(executePrompt)}
+                      disabled={
+                        !canSendDirect ||
+                        interactionLocked ||
+                        !activeSegment ||
+                        activeSegmentLocked
+                      }
+                      onClick={() => {
+                        setBeforeEditSnapshot(captureTimelineSnapshot(timeline));
+                        void onSendPrompt(executePrompt);
+                      }}
                     >
                       {t("director.executeSend")}
                     </button>
                     <button
                       type="button"
                       style={chipStyle}
-                      disabled={interactionLocked || !activeSegment}
+                      disabled={interactionLocked || !activeSegment || activeSegmentLocked}
                       onClick={() => onFillComposer(executePrompt)}
                     >
                       {t("director.fillComposer")}
                     </button>
                   </div>
+                  {activeSegment && activeSegmentLocked ? (
+                    <div
+                      role="status"
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 6,
+                        fontSize: "var(--fs-xs)",
+                        color: "var(--text-secondary)",
+                      }}
+                    >
+                      <span>{t("rangePatch.segmentLockedNotice", { name: activeSegment.name })}</span>
+                      <button
+                        type="button"
+                        style={chipStyle}
+                        onClick={() => toggleSegmentLock(activeSegment.id)}
+                      >
+                        {t("rangePatch.unlockNow")}
+                      </button>
+                    </div>
+                  ) : null}
+                  {postEditDiff?.hasChanges ? (
+                    <div
+                      data-testid="director-diff-bar"
+                      role="status"
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        alignItems: "center",
+                        gap: 6,
+                        padding: "4px 6px",
+                        borderRadius: "var(--radius-xs-sm)",
+                        border: "var(--bw-thin) solid var(--accent-primary)",
+                        background: "var(--bg-base)",
+                        fontSize: "var(--fs-xs)",
+                        color: "var(--text-primary)",
+                      }}
+                    >
+                      <span>
+                        {t("rangePatch.diffSummary", {
+                          added: postEditDiff.addedCount,
+                          modified: postEditDiff.modifiedCount,
+                          removed: postEditDiff.removedCount,
+                        })}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="director-diff-undo"
+                        style={chipStyle}
+                        onClick={() => {
+                          void edit.undo();
+                          setBeforeEditSnapshot(null);
+                        }}
+                      >
+                        {t("rangePatch.undoAiEdit")}
+                      </button>
+                      <button
+                        type="button"
+                        style={chipStyle}
+                        onClick={() => setBeforeEditSnapshot(null)}
+                      >
+                        {t("rangePatch.dismissDiff")}
+                      </button>
+                    </div>
+                  ) : null}
                 </>
               )}
             </div>

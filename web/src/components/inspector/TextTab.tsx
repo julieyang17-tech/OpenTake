@@ -11,6 +11,7 @@ import { AlignCenter, AlignLeft, AlignRight, type LucideIcon } from "lucide-reac
 import * as edit from "../../store/editActions";
 import { Icon } from "../ui/Icon";
 import { ScrubbableNumberField } from "./ScrubbableNumberField";
+import { CueLinkSection } from "./CueLinkSection";
 import { RADIUS, SPACE } from "../../lib/theme";
 import type { TFunction } from "../../i18n";
 import type { Clip, ProtectedField, Rgba, TextAlignment, TextStyle, TextStylePatch } from "../../lib/types";
@@ -184,16 +185,60 @@ export function TextTab({ clip, t }: { clip: Clip; t: TFunction }) {
         </Row>
 
         <Row label={t("inspector.field.fontSize")}>
-          <ScrubbableNumberField
-            ariaLabel={t("inspector.field.fontSize")}
-            value={style.fontSize}
-            min={4}
-            max={512}
-            sensitivity={0.5}
-            format={(v) => v.toFixed(0)}
-            width={56}
-            onCommit={(v) => commitStyle({ ...style, fontSize: v }, { fontSize: v })}
-          />
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+            <button
+              type="button"
+              data-testid="text-font-size-dec"
+              aria-label={t("workbench.fontSizeDecrease")}
+              onClick={() => {
+                const next = Math.max(4, Math.round(style.fontSize) - 4);
+                commitStyle({ ...style, fontSize: next }, { fontSize: next });
+              }}
+              style={{
+                width: 22,
+                height: 22,
+                borderRadius: "var(--radius-xs)",
+                border: "var(--bw-thin) solid var(--border-primary)",
+                background: "var(--bg-raised)",
+                color: "var(--text-primary)",
+                fontSize: "var(--fs-xs)",
+                cursor: "pointer",
+              }}
+            >
+              −
+            </button>
+            <ScrubbableNumberField
+              ariaLabel={t("inspector.field.fontSize")}
+              value={style.fontSize}
+              min={4}
+              max={512}
+              sensitivity={0.5}
+              format={(v) => v.toFixed(0)}
+              width={56}
+              onCommit={(v) => commitStyle({ ...style, fontSize: v }, { fontSize: v })}
+            />
+            <button
+              type="button"
+              data-testid="text-font-size-inc"
+              aria-label={t("workbench.fontSizeIncrease")}
+              onClick={() => {
+                const next = Math.min(512, Math.round(style.fontSize) + 4);
+                commitStyle({ ...style, fontSize: next }, { fontSize: next });
+              }}
+              style={{
+                width: 22,
+                height: 22,
+                borderRadius: "var(--radius-xs)",
+                border: "var(--bw-thin) solid var(--border-primary)",
+                background: "var(--bg-raised)",
+                color: "var(--text-primary)",
+                fontSize: "var(--fs-xs)",
+                cursor: "pointer",
+              }}
+            >
+              +
+            </button>
+          </div>
         </Row>
 
         <Row label={t("inspector.field.textColor")}>
@@ -235,6 +280,24 @@ export function TextTab({ clip, t }: { clip: Clip; t: TFunction }) {
             )
           }
         />
+        {style.background.enabled ? (
+          <Row label={t("workbench.backgroundOpacity")}>
+            <input
+              type="range"
+              aria-label={t("workbench.backgroundOpacity")}
+              min={0}
+              max={100}
+              step={5}
+              value={Math.round((style.background.color.a ?? 1) * 100)}
+              onChange={(event) => {
+                const alpha = Math.max(0, Math.min(1, Number(event.target.value) / 100));
+                const nextBg = { ...style.background, color: { ...style.background.color, a: alpha } };
+                commitStyle({ ...style, background: nextBg }, { background: nextBg });
+              }}
+              style={{ width: 96 }}
+            />
+          </Row>
+        ) : null}
 
         <ToggleColorRow
           label={t("inspector.field.border")}
@@ -271,6 +334,24 @@ export function TextTab({ clip, t }: { clip: Clip; t: TFunction }) {
             )
           }
         />
+        {style.shadow.enabled ? (
+          <Row label={t("workbench.shadowOpacity")}>
+            <input
+              type="range"
+              aria-label={t("workbench.shadowOpacity")}
+              min={0}
+              max={100}
+              step={5}
+              value={Math.round((style.shadow.color.a ?? 1) * 100)}
+              onChange={(event) => {
+                const alpha = Math.max(0, Math.min(1, Number(event.target.value) / 100));
+                const nextShadow = { ...style.shadow, color: { ...style.shadow.color, a: alpha } };
+                commitStyle({ ...style, shadow: nextShadow }, { shadow: nextShadow });
+              }}
+              style={{ width: 96 }}
+            />
+          </Row>
+        ) : null}
 
         <Row label={t("workbench.positionX")}>
           <ScrubbableNumberField
@@ -319,6 +400,8 @@ export function TextTab({ clip, t }: { clip: Clip; t: TFunction }) {
           onChange={(checked) => writeLocks({ size: sizeLocked, style: styleLocked, position: checked })}
         />
       </div>
+
+      <CueLinkSection clip={clip} t={t} />
     </section>
   );
 }

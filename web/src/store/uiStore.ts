@@ -21,6 +21,7 @@ export type Panel = "agent" | "media" | "preview" | "inspector" | "timeline";
  *  switching is in-app (no router) so editor state survives navigation. */
 export type AppView = "home" | "editor" | "motion" | "settings" | "library";
 export type ToolMode = "pointer" | "razor";
+export type SafeAreaGuideMode = "off" | "youtube16x9" | "youtubeEndScreen";
 export type LayoutPreset = "default" | "media" | "vertical";
 export type SettingsPaneId =
   | "general"
@@ -302,6 +303,14 @@ interface UiState {
   activeSegmentId: string | null;
   setActiveSegmentId: (segmentId: string | null) => void;
   focusEpisodeSegment: (segment: { id: string; startFrame: number; endFrame: number }) => void;
+  /** Preview-only safe area guide overlay (never rendered into exports). */
+  safeAreaGuide: SafeAreaGuideMode;
+  setSafeAreaGuide: (mode: SafeAreaGuideMode) => void;
+  cycleSafeAreaGuide: () => void;
+  /** When true, dragging compatible media onto an existing timeline clip swaps it in place. */
+  slotSwapMode: boolean;
+  setSlotSwapMode: (enabled: boolean) => void;
+  toggleSlotSwapMode: () => void;
   /** Visible progress owner for clip/range save-as operations. */
   saveAsProgress: SaveAsProgressState | null;
   setSaveAsProgress: (progress: SaveAsProgressState | null) => void;
@@ -524,6 +533,20 @@ export const createEditorUiStore = () => create<UiState>((set, get) => ({
       selectedGap: null,
       activeSegmentId: segment.id,
     }),
+  safeAreaGuide: "off",
+  setSafeAreaGuide: (safeAreaGuide) => set({ safeAreaGuide }),
+  cycleSafeAreaGuide: () =>
+    set((state) => ({
+      safeAreaGuide:
+        state.safeAreaGuide === "off"
+          ? "youtube16x9"
+          : state.safeAreaGuide === "youtube16x9"
+            ? "youtubeEndScreen"
+            : "off",
+    })),
+  slotSwapMode: false,
+  setSlotSwapMode: (slotSwapMode) => set({ slotSwapMode }),
+  toggleSlotSwapMode: () => set((state) => ({ slotSwapMode: !state.slotSwapMode })),
   saveAsProgress: null,
   setSaveAsProgress: (saveAsProgress) => set({ saveAsProgress }),
   projectSettingsPrompt: null,

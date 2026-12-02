@@ -59,9 +59,13 @@ it("keeps episode segment, workbench, director, style pack, memory, catalog, and
     key.startsWith("directorMemory.") ||
     key.startsWith("effectCatalog.") ||
     key.startsWith("media.sound.") ||
+    key.startsWith("safeArea.") ||
+    key.startsWith("rangePatch.") ||
+    key.startsWith("slotSwap.") ||
+    key.startsWith("cueLink.") ||
     key.startsWith("export.scope");
   const zhKeys = Object.keys(DICTS["zh-CN"]).filter(matches).sort();
   const enKeys = Object.keys(DICTS.en).filter(matches).sort();
   expect(zhKeys).toEqual(enKeys);
-  expect(zhKeys.length).toBeGreaterThan(150);
+  expect(zhKeys.length).toBeGreaterThan(185);
 });

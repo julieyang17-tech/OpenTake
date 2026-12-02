@@ -23,6 +23,7 @@ import { useDirectorMemoryStore } from "../../store/directorMemoryStore";
 import { useDirectorStore } from "../../store/directorStore";
 import * as edit from "../../store/editActions";
 import { useProjectStore } from "../../store/projectStore";
+import { useTimelineLockStore } from "../../store/timelineLockStore";
 import { useEditorUiStore } from "../../store/uiStore";
 
 const compactButtonStyle = {
@@ -197,6 +198,10 @@ export function EpisodeSegmentManager() {
   };
 
   const handleAskAi = (segment: EpisodeSegment) => {
+    if (useTimelineLockStore.getState().isSegmentLocked(segment.id)) {
+      setErrorMessage(t("rangePatch.segmentLockedNotice", { name: segment.name }));
+      return;
+    }
     const director = useDirectorStore.getState();
     director.prepareSegmentExecution(segment.id);
     const locale: "zh-CN" | "en" = t("director.title") === "AI Director flow" ? "en" : "zh-CN";

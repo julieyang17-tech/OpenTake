@@ -15,6 +15,7 @@ import { TimelineContainer } from "./TimelineContainer";
 import { TimelineSegmentStrip } from "./TimelineSegmentStrip";
 import { MEDIA_DND_TYPE } from "../media/MediaPanel";
 import { orderedEpisodeSegments } from "../../lib/episodeSegments";
+import { validRange } from "../../lib/timelineRange";
 import { useMediaStore } from "../../store/mediaStore";
 import { useEditorUiStore } from "../../store/uiStore";
 import { useProjectStore } from "../../store/projectStore";
@@ -30,6 +31,8 @@ export function TimelineRegion() {
   const setPreviewMedia = useEditorUiStore((s) => s.setPreviewMedia);
   const activeNestedSequenceId = useEditorUiStore((s) => s.activeNestedSequenceId);
   const exitNestedSequence = useEditorUiStore((s) => s.exitNestedSequence);
+  const selectedClipIds = useEditorUiStore((s) => s.selectedClipIds);
+  const selectedTimelineRange = useEditorUiStore((s) => s.selectedTimelineRange);
   const rootTimeline = useProjectStore((s) => s.timeline);
   const activeSequence = rootTimeline.nestedSequences?.find(
     (sequence) => sequence.id === activeNestedSequenceId,
@@ -73,13 +76,16 @@ export function TimelineRegion() {
   return (
     <PanelShell panel="timeline">
       <Toolbar />
-      {!activeSequence && orderedSegments.length > 0 && (
-        <TimelineSegmentStrip
-          segments={orderedSegments}
-          fps={rootTimeline.fps}
-          hasClips={hasRootClips}
-        />
-      )}
+      {!activeSequence &&
+        (orderedSegments.length > 0 ||
+          validRange(selectedTimelineRange) !== null ||
+          selectedClipIds.size > 0) && (
+          <TimelineSegmentStrip
+            segments={orderedSegments}
+            fps={rootTimeline.fps}
+            hasClips={hasRootClips}
+          />
+        )}
       {activeSequence && (
         <div
           role="navigation"

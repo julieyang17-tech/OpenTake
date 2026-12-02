@@ -41,6 +41,7 @@ import {
 import { useSettingsStore } from "../../store/settingsStore";
 import { mintSessionId, useChatStore } from "../../store/chatStore";
 import { useDirectorStore } from "../../store/directorStore";
+import { useTimelineLockStore } from "../../store/timelineLockStore";
 import { useEditorUiStore } from "../../store/uiStore";
 import { useProjectStore } from "../../store/projectStore";
 import { Reveal } from "../ui/Reveal";
@@ -273,6 +274,7 @@ export function AgentPanel() {
 
   useEffect(() => {
     useDirectorStore.getState().syncProject(projectEpoch, projectPath);
+    useTimelineLockStore.getState().syncProject(projectEpoch, projectPath);
     const previousChat = useChatStore.getState();
     const sameProject = previousChat.projectEpoch === projectEpoch &&
       previousChat.projectPath === projectPath;
