@@ -34,6 +34,7 @@ import { ColorMatchSection } from "./ColorMatchSection";
 import { MotionTrackingSection } from "./MotionTrackingSection";
 import { KeyframesPanel } from "./KeyframesPanel";
 import { SwapMediaSection } from "./SwapMediaSection";
+import { CueLinkSection } from "./CueLinkSection";
 import { useProjectStore } from "../../store/projectStore";
 import { useEditorUiStore } from "../../store/uiStore";
 import { useMediaStore } from "../../store/mediaStore";
@@ -517,6 +518,9 @@ function ClipInspector({
 
       <div style={{ padding: "var(--space-lg)", display: "flex", flexDirection: "column", gap: "var(--space-lg)" }}>
         {clip.mediaType !== "text" && <SwapMediaSection clip={clip} t={t} />}
+        {(clip.mediaType === "image" || clip.mediaType === "lottie") && (
+          <CueLinkSection clip={clip} t={t} />
+        )}
         {activeTab === "text" ? (
           <TextTab clip={clip} t={t} />
         ) : activeTab === "aiEdit" ? (

@@ -32,12 +32,15 @@ import type {
   ColorGradeInput,
   Crop,
   EffectInput,
+  EpisodeSegment,
   EditResult,
   EditRequest,
   FrameRangeReq,
   Interpolation,
   KeyframePayloadReq,
   KeyframeProperty,
+  ProtectedField,
+  UserRoughCutItemReq,
   KeyframeValueReq,
   MaskInput,
   LutReference,
@@ -83,6 +86,10 @@ export const EDIT_GESTURE_COMMAND_MATRIX = [
   { gesture: "freeze frame", action: "freezeFrame", requestType: "freezeFrame", backend: "FreezeFrame" },
   { gesture: "trim handle commit", action: "trimClips", requestType: "trimClips", backend: "TrimClips" },
   { gesture: "inspector property commit", action: "setClipProperties", requestType: "setClipProperties", backend: "SetClipProperties" },
+  { gesture: "protect manual text or position", action: "setProtectedFields", requestType: "setProtectedFields", backend: "SetProtectedFields" },
+  { gesture: "place user-ordered rough cut", action: "placeUserRoughCut", requestType: "placeUserRoughCut", backend: "PlaceUserRoughCut" },
+  { gesture: "name an episode segment", action: "upsertEpisodeSegment", requestType: "upsertEpisodeSegment", backend: "UpsertEpisodeSegment" },
+  { gesture: "remove an episode segment", action: "removeEpisodeSegment", requestType: "removeEpisodeSegment", backend: "RemoveEpisodeSegment" },
   { gesture: "canvas transform commit", action: "setTransformAtFrame", requestType: "setTransformAtFrame", backend: "SetTransformAtFrame" },
   { gesture: "replace keyframe lane", action: "setKeyframes", requestType: "setKeyframes", backend: "SetKeyframes" },
   { gesture: "stamp keyframe", action: "stampKeyframe", requestType: "stampKeyframe", backend: "StampKeyframe" },
@@ -157,6 +164,8 @@ const ROOT_SCOPED_EDIT_REQUEST_TYPES = new Set<EditRequest["type"]>([
   "renameNestedSequence",
   "dissolveNestedSequence",
   "placeMedia",
+  "upsertEpisodeSegment",
+  "removeEpisodeSegment",
   "createFolder",
   "moveToFolder",
   "renameMedia",
@@ -407,6 +416,38 @@ export async function setClipProperties(
 ) {
   if (clipIds.length === 0) return;
   await applyAndRefresh({ type: "setClipProperties", clipIds, properties }, context);
+}
+
+export async function setProtectedFields(clipId: string, fields: ProtectedField[]) {
+  await applyAndRefresh({ type: "setProtectedFields", clipId, fields });
+}
+
+export async function placeUserRoughCut(
+  items: UserRoughCutItemReq[],
+  title: string,
+  titleDurationFrames: number,
+  afterSegmentId?: string,
+) {
+  if (items.length === 0) return;
+  const trimmed = title.trim();
+  return applyAndRefresh(
+    {
+      type: "placeUserRoughCut",
+      items,
+      title: trimmed.length > 0 ? trimmed : undefined,
+      titleDurationFrames,
+      ...(afterSegmentId ? { afterSegmentId } : {}),
+    },
+    afterSegmentId ? { root: true } : undefined,
+  );
+}
+
+export async function upsertEpisodeSegment(segment: EpisodeSegment) {
+  return applyAndRefresh({ type: "upsertEpisodeSegment", segment });
+}
+
+export async function removeEpisodeSegment(segmentId: string) {
+  return applyAndRefresh({ type: "removeEpisodeSegment", segmentId });
 }
 
 /** Commit one on-canvas transform gesture at an absolute timeline frame.
@@ -706,7 +747,7 @@ export async function applyAutomationCommands(commands: EditRequest[]) {
 
 export async function applySmartReframe(clipIds: string[], crop: Crop, transform?: Transform) {
   if (clipIds.length === 0) return;
-  await setClipProperties(clipIds, { crop, transform });
+  await setClipProperties(clipIds, { crop, transform, respectProtectedFields: true });
 }
 
 export async function addClipsToBeatFrames(entries: ClipEntryReq[], beatFrames: number[]) {

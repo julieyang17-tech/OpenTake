@@ -33,6 +33,7 @@ import {
 import { TimelinePlayback } from "./TimelinePlaybackLayer";
 import { TransformOverlay } from "./TransformOverlay";
 import { CropOverlay } from "./CropOverlay";
+import { SafeAreaOverlay } from "./SafeAreaOverlay";
 import { PolygonMaskOverlay } from "./PolygonMaskOverlay";
 import { MotionTrackingOverlay } from "./MotionTrackingOverlay";
 import {
@@ -177,6 +178,8 @@ export function Preview() {
   // clips and hides on an ambiguous match, per `CropOverlayView.selectedClip`'s
   // exact rule (clip.ts doc comment).
   const cropEditingActive = useEditorUiStore((s) => s.cropEditingActive);
+  const safeAreaGuide = useEditorUiStore((s) => s.safeAreaGuide);
+  const cycleSafeAreaGuide = useEditorUiStore((s) => s.cycleSafeAreaGuide);
   const cropClip = cropEditingActive ? findCropEditingClip(timeline, selectedClipIds) : null;
   const cropMediaItem = useMediaStore((s) =>
     cropClip ? s.items.find((m) => m.id === cropClip.mediaRef) ?? null : null,
@@ -686,6 +689,7 @@ export function Preview() {
                     }}
                   />
                 )}
+                <SafeAreaOverlay mode={safeAreaGuide} />
                 {/* Mutually exclusive per `PreviewContainerView.swift:37-41`: while
                     crop-editing is active, CropOverlay replaces TransformOverlay
                     entirely (even if no clip resolves for it — matching upstream's
@@ -787,6 +791,29 @@ export function Preview() {
           </HoverButton>
         </div>
         <div style={{ flex: 1 }} />
+        <button
+          type="button"
+          data-testid="preview-safe-area-toggle"
+          aria-pressed={safeAreaGuide !== "off"}
+          title={t("safeArea.toggleTitle")}
+          onClick={cycleSafeAreaGuide}
+          style={{
+            height: 22,
+            padding: "0 7px",
+            borderRadius: "var(--radius-sm)",
+            border:
+              safeAreaGuide !== "off"
+                ? "var(--bw-thin) solid var(--accent-primary)"
+                : "var(--bw-thin) solid var(--border-primary)",
+            background: safeAreaGuide !== "off" ? "var(--bg-elevated)" : "var(--bg-raised)",
+            color: safeAreaGuide !== "off" ? "var(--text-primary)" : "var(--text-secondary)",
+            fontSize: "var(--fs-xs)",
+            cursor: "pointer",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {t(`safeArea.button.${safeAreaGuide}`)}
+        </button>
         <HoverButton
           title={t("preview.captureFrame")}
           disabled={!canCapture}

@@ -190,6 +190,7 @@ fn sandbox_progress_cancel_validated_mp4_result() {
                 out_path: exported.to_string_lossy().into_owned(),
                 codec: Default::default(),
                 quality: ExportQuality::P720,
+                segment_id: None,
             };
             let summary = run_export(
                 &snapshot.timeline,

@@ -25,11 +25,22 @@ import { X } from "lucide-react";
 import { Icon } from "../ui/Icon";
 import { Dropdown } from "../ui/Dropdown";
 import { useEditorUiStore } from "../../store/uiStore";
+import { useMediaStore } from "../../store/mediaStore";
 import { useProjectStore } from "../../store/projectStore";
 import { useT } from "../../i18n";
 import * as api from "../../lib/api";
 import type { ExportCodec, ExportQuality } from "../../lib/api";
 import { saveDialog } from "../../lib/dialog";
+import {
+  defaultSegmentExportName,
+  orderedEpisodeSegments,
+} from "../../lib/episodeSegments";
+import { formatTimecode } from "../../lib/geometry";
+import {
+  buildJianyingDraftContent,
+  serializeJianyingDraft,
+  triggerJsonDownload,
+} from "../../lib/jianyingDraft";
 
 const MP4_EXT = "mp4";
 const MOV_EXT = "mov";
@@ -47,7 +58,7 @@ function focusableElements(container: HTMLElement): HTMLElement[] {
 
 /** Top-level export target: a rendered video, or a self-contained project
  *  bundle (upstream `ExportMode.video` / `.palmierProject`). */
-export type ExportMode = "video" | "bundle";
+export type ExportMode = "video" | "bundle" | "jianying";
 
 /** The container extension the backend's `resolve_preset` requires for a codec. */
 export function extForCodec(codec: ExportCodec): typeof MP4_EXT | typeof MOV_EXT {
@@ -127,12 +138,15 @@ export function ExportDialog() {
   const t = useT();
   const open = useEditorUiStore((s) => s.exportDialogOpen);
   const setOpen = useEditorUiStore((s) => s.setExportDialogOpen);
+  const exportSegmentId = useEditorUiStore((s) => s.exportSegmentId);
   const pushToast = useEditorUiStore((s) => s.pushToast);
   const timeline = useProjectStore((s) => s.timeline);
+  const orderedSegments = useMemo(() => orderedEpisodeSegments(timeline), [timeline]);
 
   const [mode, setMode] = useState<ExportMode>("video");
   const [codec, setCodec] = useState<ExportCodec>("h264");
   const [quality, setQuality] = useState<ExportQuality>("1080p");
+  const [selectedSegmentId, setSelectedSegmentId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -150,15 +164,20 @@ export function ExportDialog() {
   const busyRef = useRef(busy);
   busyRef.current = busy;
 
-  // Re-seed the resolution default from the timeline each time the dialog opens.
+  // Re-seed the resolution default and optional target segment each time the dialog opens.
   useEffect(() => {
     if (open) {
       setQuality(defaultQuality(timeline.width, timeline.height));
+      setSelectedSegmentId(
+        exportSegmentId && orderedSegments.some((segment) => segment.id === exportSegmentId)
+          ? exportSegmentId
+          : "",
+      );
       setError(null);
       setProgress(null);
       setBundleMissing(null);
     }
-  }, [open, timeline.width, timeline.height]);
+  }, [open, timeline.width, timeline.height, exportSegmentId, orderedSegments]);
 
   // Safety net: unsubscribe on unmount even if a run is somehow still in
   // flight (the normal path unsubscribes in `onExport`'s `finally`).
@@ -231,12 +250,33 @@ export function ExportDialog() {
     [t],
   );
 
+  const scopeOptions = useMemo(() => {
+    const safeFps = Number.isFinite(timeline.fps) && timeline.fps >= 1 ? Math.trunc(timeline.fps) : 30;
+    return [
+      { id: "", label: t("export.scope.fullTimeline") },
+      ...orderedSegments.map((segment) => ({
+        id: segment.id,
+        label: t("export.scope.segmentOption", {
+          role: t(`segments.role.${segment.role}`),
+          name: segment.name,
+          range: `${formatTimecode(segment.startFrame, safeFps)}–${formatTimecode(segment.endFrame, safeFps)}`,
+        }),
+      })),
+    ];
+  }, [orderedSegments, timeline.fps, t]);
+
+  const selectedSegment = orderedSegments.find((segment) => segment.id === selectedSegmentId);
+
   const modeOptions = useMemo(
     () => [
       // C1A fail closed: Rust-owned destination and disclosure are not integrated yet.
       {
         id: "video" as const,
         label: t("export.mode.video", { ext: extForCodec(codec) }),
+      },
+      {
+        id: "jianying" as const,
+        label: t("export.mode.jianying"),
       },
     ],
     [codec, t],
@@ -270,9 +310,10 @@ export function ExportDialog() {
       ? projectPath.replace(/[\\/][^\\/]*$/, "")
       : await api.getDefaultProjectDir().catch(() => "");
     const sep = dir && !dir.endsWith("/") ? "/" : "";
-    const defaultPath = dir
-      ? `${dir}${sep}${defaultExportName(projectPath, ext)}`
-      : undefined;
+    const suggestedName = selectedSegment
+      ? defaultSegmentExportName(projectPath, selectedSegment.name, ext)
+      : defaultExportName(projectPath, ext);
+    const defaultPath = dir ? `${dir}${sep}${suggestedName}` : undefined;
 
     const chosen = await save({
       title: t("export.saveDialog"),
@@ -304,6 +345,7 @@ export function ExportDialog() {
           outPath: withExt(chosen, ext),
           codec,
           quality,
+          ...(selectedSegment ? { segmentId: selectedSegment.id } : {}),
         },
         operationId,
       );
@@ -405,6 +447,29 @@ export function ExportDialog() {
       pushToast(t("export.bundle.failed"));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function onExportJianyingDraft(): Promise<void> {
+    if (busy) return;
+    setError(null);
+    const projectPath = useProjectStore.getState().projectPath;
+    const draft = buildJianyingDraftContent({
+      timeline,
+      media: useMediaStore.getState().items,
+      projectPath,
+      segment: selectedSegment ?? null,
+    });
+    const jsonText = serializeJianyingDraft(draft);
+    const filename = selectedSegment
+      ? defaultSegmentExportName(projectPath, selectedSegment.name, "draft_content.json")
+      : defaultExportName(projectPath, "draft_content.json");
+    const ok = triggerJsonDownload(filename, jsonText);
+    if (ok) {
+      pushToast(t("export.jianying.done", { name: filename }));
+      setOpen(false);
+    } else {
+      setError(t("export.unavailable"));
     }
   }
 
@@ -544,6 +609,42 @@ export function ExportDialog() {
                   minWidth={160}
                 />
               </Row>
+
+              {orderedSegments.length > 0 && (
+                <Row label={t("export.scope")}>
+                  <Dropdown
+                    value={selectedSegment?.id ?? ""}
+                    options={scopeOptions}
+                    onChange={(id) => setSelectedSegmentId(id)}
+                    ariaLabel={t("export.scope")}
+                    minWidth={160}
+                  />
+                </Row>
+              )}
+            </>
+          ) : mode === "jianying" ? (
+            <>
+              {orderedSegments.length > 0 && (
+                <Row label={t("export.scope")}>
+                  <Dropdown
+                    value={selectedSegmentId}
+                    options={scopeOptions}
+                    onChange={(id) => setSelectedSegmentId(id)}
+                    ariaLabel={t("export.scope")}
+                    minWidth={160}
+                  />
+                </Row>
+              )}
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: "var(--fs-xs)",
+                  color: "var(--text-secondary)",
+                  lineHeight: 1.5,
+                }}
+              >
+                {t("export.jianying.hint")}
+              </p>
             </>
           ) : (
             <p
@@ -667,7 +768,7 @@ export function ExportDialog() {
           <button
             type="button"
             disabled={busy}
-            onClick={mode === "bundle" ? onExportBundle : onExport}
+            onClick={mode === "bundle" ? onExportBundle : mode === "jianying" ? onExportJianyingDraft : onExport}
             style={{
               height: 28,
               padding: "0 var(--space-lg)",

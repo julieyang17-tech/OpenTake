@@ -3586,6 +3586,7 @@ fn save_clip_as_media_workflow(
                 out_path: out_path.to_string_lossy().into_owned(),
                 codec: crate::export::ExportCodec::H264,
                 quality: crate::export::ExportQuality::P1080,
+                segment_id: None,
             };
             let summary = crate::export::run_export_with_control(
                 &single_timeline,

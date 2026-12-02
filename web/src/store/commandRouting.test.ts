@@ -80,6 +80,10 @@ import {
   rippleDeleteRanges,
   setChromaKey,
   setClipProperties,
+  setProtectedFields,
+  placeUserRoughCut,
+  upsertEpisodeSegment,
+  removeEpisodeSegment,
   setColorGrade,
   setLut,
   setLoudnessNormalization,
@@ -287,6 +291,35 @@ describe("edit gesture command routing", () => {
     await route(
       { type: "setClipProperties", clipIds: ["clip-a"], properties: { opacity: 0.5 } },
       () => setClipProperties(["clip-a"], { opacity: 0.5 }),
+    );
+    await route(
+      { type: "setProtectedFields", clipId: "clip-a", fields: ["textFontSize"] },
+      () => setProtectedFields("clip-a", ["textFontSize"]),
+    );
+    await route(
+      {
+        type: "placeUserRoughCut",
+        items: [{ mediaRef: "media-a", mediaType: "video", durationFrames: 30, hasAudio: false }],
+        title: "标题",
+        titleDurationFrames: 30,
+      },
+      () =>
+        placeUserRoughCut(
+          [{ mediaRef: "media-a", mediaType: "video", durationFrames: 30, hasAudio: false }],
+          "标题",
+          30,
+        ),
+    );
+    await route(
+      {
+        type: "upsertEpisodeSegment",
+        segment: { id: "intro", name: "片头", role: "intro", startFrame: 0, endFrame: 90 },
+      },
+      () => upsertEpisodeSegment({ id: "intro", name: "片头", role: "intro", startFrame: 0, endFrame: 90 }),
+    );
+    await route(
+      { type: "removeEpisodeSegment", segmentId: "intro" },
+      () => removeEpisodeSegment("intro"),
     );
     await route(
       { type: "setTransformAtFrame", clipId: "clip-a", frame: 15, transform },
@@ -690,6 +723,43 @@ describe("edit gesture command routing", () => {
           type: "moveClips",
           moves: [{ clipId: "child-a", toTrack: 0, toFrame: 12 }],
         },
+      },
+    ]);
+  });
+
+  it("episode segment commands and segment-chained rough cuts target the root timeline", async () => {
+    useEditorUiStore.getState().enterNestedSequence("sequence-a");
+
+    await upsertEpisodeSegment({
+      id: "intro",
+      name: "片头",
+      role: "intro",
+      startFrame: 0,
+      endFrame: 90,
+    });
+    await placeUserRoughCut(
+      [{ mediaRef: "media-a", mediaType: "video", durationFrames: 60, hasAudio: false }],
+      "正片",
+      30,
+      "intro",
+    );
+    await removeEpisodeSegment("intro");
+
+    expect(ipc.calls).toEqual([
+      {
+        type: "upsertEpisodeSegment",
+        segment: { id: "intro", name: "片头", role: "intro", startFrame: 0, endFrame: 90 },
+      },
+      {
+        type: "placeUserRoughCut",
+        items: [{ mediaRef: "media-a", mediaType: "video", durationFrames: 60, hasAudio: false }],
+        title: "正片",
+        titleDurationFrames: 30,
+        afterSegmentId: "intro",
+      },
+      {
+        type: "removeEpisodeSegment",
+        segmentId: "intro",
       },
     ]);
   });

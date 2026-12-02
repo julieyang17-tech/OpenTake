@@ -25,15 +25,16 @@ use opentake_core::OwnedUndoResult;
 use opentake_domain::{AnimPair, Crop, Interpolation, Keyframe, KeyframeTrack};
 use opentake_domain::{
     ChromaKey, ColorGrade, Effect, GenerationJobStatus, LiftGammaGain, Mask, MaskShape,
-    MediaManifest, Point2, Rgb, Rgba, TextStyle, Timeline, Transform, VideoType,
+    MediaManifest, Point2, Rgb, Rgba, TextStyle, TextStylePatch, Timeline, Transform, VideoType,
 };
 use opentake_media::analysis::{
     detect_beats, detect_silences, BeatDetectionConfig, SilenceDetectionConfig,
 };
 use opentake_media::{PcmFormat, PcmSpec};
 use opentake_ops::{
-    ClipEntry, ClipMove, ClipProperties, ClipPropertyAssignment, EditCommand, FolderCreateEntry,
-    FolderMoveEntry, FrameRange, KeyframePayload, KeyframeProperty, RenameEntry, TextEntry,
+    assess_ai_edit, force_ai_field_locks, resolve_ai_scope, AiEditScope, ClipEntry, ClipMove,
+    ClipProperties, ClipPropertyAssignment, EditCommand, FolderCreateEntry, FolderMoveEntry,
+    FrameRange, KeyframePayload, KeyframeProperty, RenameEntry, TextEntry,
 };
 use serde_json::Value;
 
@@ -463,6 +464,15 @@ impl Dispatcher {
                 PublicErrorKind::UnknownTool,
                 format!("Unknown tool: {name}"),
             ));
+        };
+        let (args, _ai_scope) = match install_ai_scope(args) {
+            Ok(installed) => installed,
+            Err(message) => {
+                return DispatchReceipt::complete(ToolResult::public_error(
+                    PublicErrorKind::InvalidArguments(tool),
+                    message,
+                ));
+            }
         };
 
         // Validate the complete wire shape before snapshots or side effects.
@@ -2714,6 +2724,13 @@ impl Dispatcher {
         manifest: &MediaManifest,
     ) -> Result<ToolResult, ToolError> {
         let a: SetClipPropertiesArgs = decode_tool_args(args, "")?;
+        if let Some(size) = a.font_size {
+            if !size.is_finite() || size <= 0.0 {
+                return Err(ToolError::new(
+                    "set_clip_properties: fontSize must be finite and > 0",
+                ));
+            }
+        }
         let clip_ids = a.clip_ids.clone();
         let properties = ClipProperties {
             duration_frames: a.duration_frames,
@@ -2724,7 +2741,9 @@ impl Dispatcher {
             opacity: a.opacity,
             transform: None,
             text_content: a.content.clone(),
+            text_style_patch: text_style_patch_from_args(&a),
             reversed: a.reversed,
+            respect_protected_fields: true,
             ..Default::default()
         };
         let Some(transform_patch) = a.transform else {
@@ -3027,11 +3046,7 @@ impl Dispatcher {
     /// the agent-undo stack (so a later `undo` knows this session edited). Maps
     /// any core failure to a tool error.
     fn apply(&self, cmd: EditCommand) -> Result<opentake_ops::command::EditResult, ToolError> {
-        let res = self.apply_raw(cmd)?;
-        if res.changed {
-            self.record_current_edit(&res);
-        }
-        Ok(res)
+        self.apply_with_ai_scope(cmd, None)
     }
 
     fn apply_deferred(
@@ -3041,17 +3056,48 @@ impl Dispatcher {
         cancel: &opentake_media::MediaCancelToken,
     ) -> Result<opentake_ops::command::EditResult, ToolError> {
         ensure_not_cancelled(cancel)?;
-        let result = match expected {
-            Some(expected) => self
-                .handle
-                .apply_at_revision(&expected, cmd)
-                .map_err(|error| ToolError::new(error.to_string()))?,
-            None => self.apply_raw(cmd)?,
-        };
+        self.apply_with_ai_scope(cmd, expected)
+    }
+
+    fn apply_with_ai_scope(
+        &self,
+        cmd: EditCommand,
+        expected: Option<CoreRevision>,
+    ) -> Result<opentake_ops::command::EditResult, ToolError> {
+        if matches!(cmd, EditCommand::Undo | EditCommand::Redo) {
+            return self.apply_at(cmd, expected);
+        }
+        let before = self.handle.timeline();
+        let scope = resolve_ai_scope(&before, &cmd, current_ai_scope().as_ref());
+        let result = self.apply_at(force_ai_field_locks(cmd), expected)?;
+        if let Err(message) = assess_ai_edit(&before, &self.handle.timeline(), scope.as_ref()) {
+            if result.changed {
+                if let Err(undo_error) = self.apply_raw(EditCommand::Undo) {
+                    return Err(ToolError::new(format!(
+                        "{message}; undo failed: {undo_error}"
+                    )));
+                }
+            }
+            return Err(ToolError::new(message));
+        }
         if result.changed {
             self.record_current_edit(&result);
         }
         Ok(result)
+    }
+
+    fn apply_at(
+        &self,
+        cmd: EditCommand,
+        expected: Option<CoreRevision>,
+    ) -> Result<opentake_ops::command::EditResult, ToolError> {
+        match expected {
+            Some(expected) => self
+                .handle
+                .apply_at_revision(&expected, cmd)
+                .map_err(|error| ToolError::new(error.to_string())),
+            None => self.apply_raw(cmd),
+        }
     }
 
     fn record_current_edit(&self, result: &opentake_ops::command::EditResult) {
@@ -3134,6 +3180,76 @@ impl ToolArgs for EmptyArgs {
 /// arrays/objects are decoded again with their own path so serde cannot silently
 /// discard unknown keys. Caller-defined `params` maps remain deliberately open;
 /// their surrounding object and declared value types are still decoded.
+thread_local! {
+    static AI_EDIT_SCOPE: RefCell<Option<AiEditScope>> = const { RefCell::new(None) };
+}
+
+struct AiScopeGuard {
+    previous: Option<AiEditScope>,
+}
+
+impl AiScopeGuard {
+    fn install(scope: Option<AiEditScope>) -> Self {
+        let previous = AI_EDIT_SCOPE.with(|slot| slot.replace(scope));
+        Self { previous }
+    }
+}
+
+impl Drop for AiScopeGuard {
+    fn drop(&mut self) {
+        let previous = self.previous.take();
+        AI_EDIT_SCOPE.with(|slot| *slot.borrow_mut() = previous);
+    }
+}
+
+fn current_ai_scope() -> Option<AiEditScope> {
+    AI_EDIT_SCOPE.with(|slot| slot.borrow().clone())
+}
+
+fn install_ai_scope(mut args: Value) -> Result<(Value, AiScopeGuard), String> {
+    let scope = match args.as_object_mut().and_then(|map| map.remove("editScope")) {
+        Some(value) => Some(parse_ai_scope(value)?),
+        None => None,
+    };
+    Ok((args, AiScopeGuard::install(scope)))
+}
+
+fn parse_ai_scope(value: Value) -> Result<AiEditScope, String> {
+    let object = value
+        .as_object()
+        .ok_or_else(|| "invalid AI scope: expected an object".to_string())?;
+    for key in object.keys() {
+        if key != "segmentId" && key != "clipIds" && key != "trackIds" {
+            return Err(format!("invalid AI scope: unknown field {key}"));
+        }
+    }
+    let segment_id = match object.get("segmentId") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(id)) => Some(id.clone()),
+        Some(_) => return Err("invalid AI scope: segmentId must be a string".into()),
+    };
+    Ok(AiEditScope {
+        segment_id,
+        clip_ids: parse_scope_ids(object.get("clipIds"), "clipIds")?,
+        track_ids: parse_scope_ids(object.get("trackIds"), "trackIds")?,
+    })
+}
+
+fn parse_scope_ids(value: Option<&Value>, field: &str) -> Result<Vec<String>, String> {
+    match value {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .map(str::to_string)
+                    .ok_or_else(|| format!("invalid AI scope: {field} must contain strings"))
+            })
+            .collect(),
+        Some(_) => Err(format!("invalid AI scope: {field} must be an array")),
+    }
+}
+
 fn validate_tool_args(tool: ToolName, args: &Value) -> Result<(), ToolError> {
     macro_rules! decode {
         ($ty:ty) => {{
@@ -4262,6 +4378,23 @@ fn build_text_style(
     style
 }
 
+fn text_style_patch_from_args(
+    args: &crate::tools::args::SetClipPropertiesArgs,
+) -> Option<TextStylePatch> {
+    let patch = TextStylePatch {
+        font_name: args.font_name.clone(),
+        font_size: args.font_size,
+        color: args.color.as_deref().and_then(Rgba::from_hex),
+        alignment: args.alignment.as_deref().and_then(parse_alignment),
+        ..Default::default()
+    };
+    if patch.is_empty() {
+        None
+    } else {
+        Some(patch)
+    }
+}
+
 fn parse_alignment(s: &str) -> Option<opentake_domain::TextAlignment> {
     match s.to_ascii_lowercase().as_str() {
         "left" => Some(opentake_domain::TextAlignment::Left),
@@ -4812,6 +4945,20 @@ mod tests {
     use std::sync::Arc;
 
     use crate::mcp::core_handle::CoreHandle;
+
+    fn cover_episode(handle: &dyn CoreHandle) {
+        handle
+            .apply(EditCommand::UpsertEpisodeSegment {
+                segment: opentake_domain::EpisodeSegment {
+                    id: "covered".into(),
+                    name: "测试范围".into(),
+                    role: opentake_domain::EpisodeSegmentRole::Main,
+                    start_frame: 0,
+                    end_frame: 1_000_000,
+                },
+            })
+            .expect("test segment");
+    }
     use crate::mcp::media_bridge::{
         SearchIndexState, SearchMediaResult, SearchSpokenHit, SearchVisualHit,
     };
@@ -5719,11 +5866,13 @@ mod tests {
     #[test]
     fn add_clips_omitted_track_index_creates_shared_video_track() {
         let h = empty_manifest_handle(vec![entry("asset-1", "A"), entry("asset-2", "B")]);
+        cover_episode(h.as_ref());
         let d = dispatcher_with(h.clone());
 
         let r = d.dispatch(
             "add_clips",
             serde_json::json!({
+                "editScope": {"segmentId": "covered"},
                 "entries": [
                     {"mediaRef": "asset-1", "startFrame": 0, "durationFrames": 30},
                     {"mediaRef": "asset-2", "startFrame": 40, "durationFrames": 20}
@@ -5741,16 +5890,40 @@ mod tests {
     }
 
     #[test]
+    fn add_clips_without_a_target_range_does_not_change_the_timeline() {
+        let h = empty_manifest_handle(vec![entry("asset-1", "A")]);
+        let d = dispatcher_with(h.clone());
+        let before = h.timeline();
+        let r = d.dispatch(
+            "add_clips",
+            serde_json::json!({
+                "entries": [
+                    {"mediaRef": "asset-1", "startFrame": 0, "durationFrames": 30}
+                ]
+            }),
+        );
+        assert!(r.is_error, "{}", r.text_joined());
+        assert!(
+            r.text_joined().contains("target range"),
+            "{}",
+            r.text_joined()
+        );
+        assert_eq!(h.timeline(), before);
+    }
+
+    #[test]
     fn add_clips_omitted_track_index_creates_shared_audio_track() {
         let h = empty_manifest_handle(vec![
             audio_entry("asset-1", "A"),
             audio_entry("asset-2", "B"),
         ]);
+        cover_episode(h.as_ref());
         let d = dispatcher_with(h.clone());
 
         let r = d.dispatch(
             "add_clips",
             serde_json::json!({
+                "editScope": {"segmentId": "covered"},
                 "entries": [
                     {"mediaRef": "asset-1", "startFrame": 0, "durationFrames": 30},
                     {"mediaRef": "asset-2", "startFrame": 40, "durationFrames": 20}
@@ -5768,11 +5941,13 @@ mod tests {
     #[test]
     fn add_clips_omitted_track_index_is_one_undo_step() {
         let h = empty_manifest_handle(vec![entry("asset-1", "A"), entry("asset-2", "B")]);
+        cover_episode(h.as_ref());
         let d = dispatcher_with(h.clone());
 
         let add = d.dispatch(
             "add_clips",
             serde_json::json!({
+                "editScope": {"segmentId": "covered"},
                 "entries": [
                     {"mediaRef": "asset-1", "startFrame": 0, "durationFrames": 30},
                     {"mediaRef": "asset-2", "startFrame": 40, "durationFrames": 20}
@@ -5876,11 +6051,13 @@ mod tests {
     #[test]
     fn add_clips_omitted_track_index_links_audio_for_video_with_audio() {
         let h = empty_manifest_handle(vec![video_with_audio_entry("asset-1", "A")]);
+        cover_episode(h.as_ref());
         let d = dispatcher_with(h.clone());
 
         let r = d.dispatch(
             "add_clips",
             serde_json::json!({
+                "editScope": {"segmentId": "covered"},
                 "entries": [
                     {"mediaRef": "asset-1", "startFrame": 0, "durationFrames": 30}
                 ]
@@ -6627,6 +6804,7 @@ mod tests {
             word("know", 0.7, 0.9),
             word("go", 1.0, 1.2),
         ]));
+        cover_episode(d.handle.as_ref());
         let before = d.handle.timeline();
         let preview = d.dispatch(
             "remove_filler_words",
@@ -6640,6 +6818,7 @@ mod tests {
         let apply = d.dispatch(
             "ripple_delete_ranges",
             serde_json::json!({
+                "editScope": {"segmentId": "covered"},
                 "trackIndex": 1,
                 "units": "frames",
                 "ranges": [json["cuts"][0]["range"].clone()]
@@ -8642,6 +8821,13 @@ mod tests {
         clip.media_type = ClipType::Audio;
         track.clips.push(clip);
         tl.tracks.push(track);
+        tl.episode_segments.push(opentake_domain::EpisodeSegment {
+            id: "covered".into(),
+            name: "测试范围".into(),
+            role: opentake_domain::EpisodeSegmentRole::Main,
+            start_frame: 0,
+            end_frame: 1_000_000,
+        });
         let mut m = MediaManifest::new();
         m.entries.push(audio_entry("aud", "Voice"));
         let handle = Arc::new(StateHandle::new(tl, m));
@@ -8660,7 +8846,10 @@ mod tests {
             vec![word("hello", 0.0, 0.5), word("world", 0.5, 1.0)],
             vec![segment("Hello world.", 0.0, 1.0)],
         ));
-        let r = d.dispatch("add_captions", serde_json::json!({}));
+        let r = d.dispatch(
+            "add_captions",
+            serde_json::json!({ "editScope": {"segmentId": "covered"} }),
+        );
         assert!(!r.is_error, "{}", r.text_joined());
         assert!(r.text_joined().contains("caption"), "{}", r.text_joined());
         // A fresh video track was inserted at index 0 holding the caption clip.
@@ -8683,7 +8872,7 @@ mod tests {
         ));
         let r = d.dispatch(
             "add_captions",
-            serde_json::json!({ "textCase": "upper", "fontSize": 72, "color": "#FF0000" }),
+            serde_json::json!({ "editScope": {"segmentId": "covered"}, "textCase": "upper", "fontSize": 72, "color": "#FF0000" }),
         );
         assert!(!r.is_error, "{}", r.text_joined());
         let tl = d.handle.timeline();
@@ -8700,7 +8889,13 @@ mod tests {
             vec![word("a", 0.0, 0.5)],
             vec![segment("A.", 0.0, 1.0)],
         ));
-        assert!(!d.dispatch("add_captions", serde_json::json!({})).is_error);
+        assert!(
+            !d.dispatch(
+                "add_captions",
+                serde_json::json!({ "editScope": {"segmentId": "covered"} }),
+            )
+            .is_error
+        );
         // The dispatcher tracks agent edits; one undo removes the whole track.
         let before = d.handle.timeline().tracks.len();
         let u = d.dispatch("undo", serde_json::json!({}));
@@ -8826,6 +9021,13 @@ mod tests {
             .clips
             .push(Clip::new("existing-clip", "asset", 0, 300));
         tl.tracks.push(track);
+        tl.episode_segments.push(opentake_domain::EpisodeSegment {
+            id: "covered".into(),
+            name: "测试范围".into(),
+            role: opentake_domain::EpisodeSegmentRole::Main,
+            start_frame: 0,
+            end_frame: 1_000_000,
+        });
         tl
     }
 
@@ -8842,6 +9044,7 @@ mod tests {
         let r = d.dispatch(
             "add_texts",
             serde_json::json!({
+                "editScope": {"segmentId": "covered"},
                 "entries": [
                     {"startFrame": 0, "durationFrames": 30, "content": "hello"}
                 ]
@@ -8928,7 +9131,8 @@ mod tests {
             serde_json::json!({
                 "entries": [
                     {"startFrame": 0, "durationFrames": 30, "content": "Hi"}
-                ]
+                ],
+                "editScope": {"segmentId": "covered"}
             }),
         );
         assert!(!r.is_error, "{}", r.text_joined());
@@ -8956,7 +9160,8 @@ mod tests {
                 "entries": [{
                     "startFrame": 0, "durationFrames": 30, "content": "Lower third",
                     "transform": {"centerX": 0.5, "centerY": 0.85}
-                }]
+                }],
+                "editScope": {"segmentId": "covered"}
             }),
         );
         assert!(!r.is_error, "{}", r.text_joined());
@@ -8980,7 +9185,8 @@ mod tests {
                 "entries": [{
                     "startFrame": 0, "durationFrames": 30, "content": "x",
                     "transform": {"centerX": 0.2, "centerY": 0.3, "width": 0.4, "height": 0.1}
-                }]
+                }],
+                "editScope": {"segmentId": "covered"}
             }),
         );
         assert!(!r.is_error, "{}", r.text_joined());

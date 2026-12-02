@@ -361,6 +361,7 @@ fn export_full_timeline_produces_playable_mp4() {
         out_path: out.to_string_lossy().into_owned(),
         codec: Default::default(), // H.264
         quality: ExportQuality::P720,
+        segment_id: None,
     };
 
     let summary = match run_export(&timeline, &manifest, &None, &req) {
@@ -444,6 +445,7 @@ fn export_hdr_timeline_preserves_picture_contrast_and_delivers_bt709() {
         out_path: out.to_string_lossy().into_owned(),
         codec: Default::default(),
         quality: ExportQuality::P720,
+        segment_id: None,
     };
     let summary = match run_export(&timeline, &manifest, &None, &request) {
         Ok(summary) => summary,
@@ -503,6 +505,7 @@ fn export_4k_render_target_clears_downlevel_texture_limit() {
         out_path: out.to_string_lossy().into_owned(),
         codec: Default::default(),
         quality: ExportQuality::P4k,
+        segment_id: None,
     };
 
     let summary = match run_export(&timeline, &manifest, &None, &req) {
@@ -557,6 +560,7 @@ fn export_with_audio_clip_mux_aac_stream() {
         out_path: out.to_string_lossy().into_owned(),
         codec: Default::default(), // H.264 → AAC audio
         quality: ExportQuality::P720,
+        segment_id: None,
     };
 
     let summary = match run_export(&timeline, &manifest, &None, &req) {
@@ -645,6 +649,7 @@ fn export_with_text_clip_respects_font_availability() {
         out_path: out.to_string_lossy().into_owned(),
         codec: Default::default(), // H.264
         quality: ExportQuality::P720,
+        segment_id: None,
     };
     match run_export(&timeline, &manifest, &None, &req) {
         Ok(summary) => {
@@ -690,6 +695,7 @@ fn export_prores_4444_preserves_transparent_text_alpha() {
         out_path: out.to_string_lossy().into_owned(),
         codec: opentake_tauri_lib::export::ExportCodec::Prores4444,
         quality: ExportQuality::P720,
+        segment_id: None,
     };
     let manifest = MediaManifest::new();
     let summary = match run_export(&timeline, &manifest, &None, &req) {
