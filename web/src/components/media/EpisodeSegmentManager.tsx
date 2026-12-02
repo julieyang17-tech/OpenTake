@@ -19,6 +19,7 @@ import { totalFrames } from "../../lib/geometry";
 import { validRange } from "../../lib/timelineRange";
 import type { EpisodeSegment, EpisodeSegmentRole } from "../../lib/types";
 import { useChatStore } from "../../store/chatStore";
+import { useDirectorMemoryStore } from "../../store/directorMemoryStore";
 import { useDirectorStore } from "../../store/directorStore";
 import * as edit from "../../store/editActions";
 import { useProjectStore } from "../../store/projectStore";
@@ -205,6 +206,7 @@ export function EpisodeSegmentManager() {
         fps: timeline.fps,
         styleHint: director.styleHint,
         episodeNote: director.episodeNote,
+        memory: useDirectorMemoryStore.getState(),
         locale,
       }),
     );

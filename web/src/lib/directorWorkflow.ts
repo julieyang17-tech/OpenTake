@@ -8,7 +8,12 @@
  * never included in generated prompts.
  */
 
+import {
+  buildDirectorMemoryPromptLines,
+  type DirectorMemorySnapshot,
+} from "./directorMemory";
 import { formatSegmentRangeSummary } from "./episodeSegments";
+import { buildStylePackPromptGuidance } from "./stylePacks";
 import type { ChatMessage, EpisodeSegment, MediaFolder, MediaItem } from "./types";
 
 export type DirectorStyleId = "auto" | "cozyVlog" | "knowledgeTalkingHead";
@@ -157,10 +162,13 @@ export function buildDirectorWatchPrompt(options: {
   folders: readonly MediaFolder[];
   styleHint: DirectorStyleId;
   episodeNote: string;
+  memory?: DirectorMemorySnapshot | null;
   locale?: "zh-CN" | "en";
 }): string {
   const locale = options.locale ?? "zh-CN";
   const note = options.episodeNote.trim();
+  const stylePackLines = buildStylePackPromptGuidance(options.styleHint, locale);
+  const memoryLines = buildDirectorMemoryPromptLines(options.memory, locale);
   const assetLines = options.media.map((item) => {
     const folder = folderPathLabel(item.folderId, options.folders);
     if (locale === "en") {
@@ -175,6 +183,9 @@ export function buildDirectorWatchPrompt(options: {
       "Act as my video director first. Inspect the actual raw media before proposing style and narrative.",
       `Style direction preference: ${styleLabel(options.styleHint, locale)}.`,
       ...(note ? [`Episode topic / notes: ${note}`] : []),
+      ...(stylePackLines.length > 0 ? ["", ...stylePackLines] : []),
+      ...(memoryLines.length > 0 ? ["", ...memoryLines] : []),
+      "",
       "Target raw media:",
       ...assetLines,
       "",
@@ -194,6 +205,9 @@ export function buildDirectorWatchPrompt(options: {
     "请你先当本集导演，先实际查看原始素材，再提出风格与叙事方案。",
     `风格倾向：${styleLabel(options.styleHint, locale)}。`,
     ...(note ? [`本集主题/补充说明：${note}`] : []),
+    ...(stylePackLines.length > 0 ? ["", ...stylePackLines] : []),
+    ...(memoryLines.length > 0 ? ["", ...memoryLines] : []),
+    "",
     "本轮待看原始素材：",
     ...assetLines,
     "",
@@ -213,10 +227,13 @@ export function buildDirectorDiscussPrompt(options: {
   preset: DirectorDiscussionPreset;
   styleHint: DirectorStyleId;
   episodeNote: string;
+  memory?: DirectorMemorySnapshot | null;
   locale?: "zh-CN" | "en";
 }): string {
   const locale = options.locale ?? "zh-CN";
   const note = options.episodeNote.trim();
+  const stylePackLines = buildStylePackPromptGuidance(options.styleHint, locale);
+  const memoryLines = buildDirectorMemoryPromptLines(options.memory, locale);
 
   if (locale === "en") {
     const body =
@@ -231,6 +248,8 @@ export function buildDirectorDiscussPrompt(options: {
       "[Director Stage 2 · Style & Narrative Alignment · Read-Only]",
       body,
       ...(note ? [`Episode note: ${note}`] : []),
+      ...(stylePackLines.length > 0 ? ["", ...stylePackLines] : []),
+      ...(memoryLines.length > 0 ? ["", ...memoryLines] : []),
       "Keep the timeline unchanged in this turn — wait until I save the named segment and ask you to edit that exact segment.",
     ].join("\n");
   }
@@ -248,6 +267,8 @@ export function buildDirectorDiscussPrompt(options: {
     "【AI 导演阶段 2 · 风格与叙事拍板 · 仍不改时间线】",
     body,
     ...(note ? [`补充说明：${note}`] : []),
+    ...(stylePackLines.length > 0 ? ["", ...stylePackLines] : []),
+    ...(memoryLines.length > 0 ? ["", ...memoryLines] : []),
     "本轮仍不要修改时间线，等我在左侧「本集分段」锁好片头/正片范围后再按指定分段开工。",
   ].join("\n");
 }
@@ -258,11 +279,14 @@ export function buildDirectorScopedExecutePrompt(options: {
   fps: number;
   styleHint: DirectorStyleId;
   episodeNote: string;
+  memory?: DirectorMemorySnapshot | null;
   locale?: "zh-CN" | "en";
 }): string {
   const locale = options.locale ?? "zh-CN";
   const note = options.episodeNote.trim();
   const rangeSummary = formatSegmentRangeSummary(options.segment, options.fps);
+  const stylePackLines = buildStylePackPromptGuidance(options.styleHint, locale);
+  const memoryLines = buildDirectorMemoryPromptLines(options.memory, locale);
 
   if (locale === "en") {
     return [
@@ -270,6 +294,8 @@ export function buildDirectorScopedExecutePrompt(options: {
       `Edit ONLY segment “${options.segment.name}” (role: ${options.segment.role}, segmentId: ${options.segment.id}, range: ${rangeSummary}).`,
       `Agreed style: ${styleLabel(options.styleHint, locale)}.`,
       ...(note ? [`Episode note: ${note}`] : []),
+      ...(stylePackLines.length > 0 ? ["", ...stylePackLines] : []),
+      ...(memoryLines.length > 0 ? ["", ...memoryLines] : []),
       `Always pass editScope: {"segmentId": "${options.segment.id}"} on every timeline-editing tool call.`,
       "Never modify anything outside this segment, never rewrite the whole timeline, respect all locked manual fields, and leave simple visual/BGM tweaks for manual polishing: ",
     ].join("\n");
@@ -280,6 +306,8 @@ export function buildDirectorScopedExecutePrompt(options: {
     `请只修改片段「${options.segment.name}」（角色：${options.segment.role === "intro" ? "片头" : "正片"}，segmentId: ${options.segment.id}，范围：${rangeSummary}）。`,
     `沿用已讨论风格：${styleLabel(options.styleHint, locale)}。`,
     ...(note ? [`本集备忘：${note}`] : []),
+    ...(stylePackLines.length > 0 ? ["", ...stylePackLines] : []),
+    ...(memoryLines.length > 0 ? ["", ...memoryLines] : []),
     `调用编辑工具时务必带上 editScope: {"segmentId": "${options.segment.id}"}，严禁改动范围外内容或重写整条时间线，尊重已锁定字段，简单样式/位置/音量微调留给我手动完成：`,
   ].join("\n");
 }

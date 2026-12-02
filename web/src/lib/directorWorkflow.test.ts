@@ -136,5 +136,43 @@ describe("directorWorkflow helpers", () => {
     expect(execute).toContain("[90, 7290)");
     expect(execute).toContain("Cozy Vlog");
     expect(execute).toContain("严禁改动范围外内容");
+    expect(execute).toContain("已启用风格包");
+    expect(execute).toContain("detect_beats");
+  });
+
+  it("embeds cross-episode director memory into prompts when enabled", () => {
+    const prompt = buildDirectorWatchPrompt({
+      media: [makeMedia({ id: "asset-1", name: "开场.mov" })],
+      folders: [],
+      styleHint: "knowledgeTalkingHead",
+      episodeNote: "",
+      memory: {
+        version: 1,
+        preferredStyleId: "knowledgeTalkingHead",
+        includeInPrompts: true,
+        autoSwitchWorkspaceTools: true,
+        seriesProfile: {
+          introFormula: "前 5 秒先给结论",
+          pacingRule: "每段正片 3–4 分钟",
+          subtitleAndVisualRule: "重点句加标题卡",
+          audioAndBgmRule: "人声优先、BGM 轻铺",
+          manualPolishBoundary: "锁定字号绝不覆盖",
+        },
+        notes: [
+          {
+            id: "n1",
+            category: "guardrail",
+            text: "不要切掉自然停顿",
+            updatedAt: 1,
+          },
+        ],
+        recentEpisodes: [],
+      },
+      locale: "zh-CN",
+    });
+    expect(prompt).toContain("跨集导演记忆");
+    expect(prompt).toContain("前 5 秒先给结论");
+    expect(prompt).toContain("不要切掉自然停顿");
+    expect(prompt).toContain("remove_filler_words");
   });
 });

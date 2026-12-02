@@ -26,6 +26,10 @@ const apiMocks = vi.hoisted(() => ({
 
 const editMocks = vi.hoisted(() => ({
   placeUserRoughCut: vi.fn(),
+  addTextsAutoTrack: vi.fn(async () => ({ changed: true, affectedClipIds: ["title-1"] })),
+  setClipProperties: vi.fn(async () => {}),
+  setColorGrade: vi.fn(async () => {}),
+  setTransition: vi.fn(async () => {}),
 }));
 
 vi.mock("../../lib/api", () => ({
@@ -38,10 +42,16 @@ vi.mock("../../store/editActions", async (importOriginal) => {
   return {
     ...actual,
     placeUserRoughCut: editMocks.placeUserRoughCut,
+    addTextsAutoTrack: editMocks.addTextsAutoTrack,
+    setClipProperties: editMocks.setClipProperties,
+    setColorGrade: editMocks.setColorGrade,
+    setTransition: editMocks.setTransition,
   };
 });
 
+import { DIRECTOR_MEMORY_STORAGE_KEY } from "../../lib/directorMemory";
 import { useChatStore } from "../../store/chatStore";
+import { useDirectorMemoryStore } from "../../store/directorMemoryStore";
 import { useDirectorStore } from "../../store/directorStore";
 import { useMediaStore } from "../../store/mediaStore";
 import { useProjectStore } from "../../store/projectStore";
@@ -93,6 +103,7 @@ function makeMedia(id: string, name: string, folderId?: string): MediaItem {
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  useDirectorMemoryStore.getState().resetForTest();
   useDirectorStore.getState().resetForTest();
   useSettingsStore.setState({ byokProvider: "anthropic" });
   useProjectStore.setState({
@@ -276,6 +287,237 @@ describe("AI Director workflow inside AgentPanel", () => {
     expect(sent).toContain('editScope: {"segmentId": "main-1"}');
     expect(sent).toContain("[90, 7290)");
     expect(sent).toContain("Cozy Vlog");
+  });
+
+  it("switches workspace tools and applies Style Pack presets while respecting protectedFields", async () => {
+    useProjectStore.setState({
+      projectEpoch: 7,
+      projectPath: "/tmp/Episode1.opentake",
+      timelineVersion: 1,
+      compatibilityReadOnly: false,
+      timeline: {
+        fps: 30,
+        width: 1920,
+        height: 1080,
+        settingsConfigured: true,
+        episodeSegments: [
+          { id: "intro", name: "片头", role: "intro", startFrame: 0, endFrame: 90 },
+        ],
+        tracks: [
+          {
+            id: "t-v",
+            type: "video",
+            muted: false,
+            hidden: false,
+            syncLocked: true,
+            clips: [
+              {
+                id: "v1",
+                mediaRef: "m1",
+                mediaType: "video",
+                sourceClipType: "video",
+                startFrame: 0,
+                durationFrames: 45,
+                trimStartFrame: 0,
+                trimEndFrame: 0,
+                speed: 1,
+                volume: 1,
+                fadeInFrames: 0,
+                fadeOutFrames: 0,
+                fadeInInterpolation: "smooth",
+                fadeOutInterpolation: "smooth",
+                opacity: 1,
+                transform: {
+                  centerX: 0.5,
+                  centerY: 0.5,
+                  width: 1,
+                  height: 1,
+                  rotation: 0,
+                  flipHorizontal: false,
+                  flipVertical: false,
+                },
+                crop: { left: 0, top: 0, right: 0, bottom: 0 },
+              },
+              {
+                id: "v2",
+                mediaRef: "m2",
+                mediaType: "video",
+                sourceClipType: "video",
+                startFrame: 45,
+                durationFrames: 45,
+                trimStartFrame: 0,
+                trimEndFrame: 0,
+                speed: 1,
+                volume: 1,
+                fadeInFrames: 0,
+                fadeOutFrames: 0,
+                fadeInInterpolation: "smooth",
+                fadeOutInterpolation: "smooth",
+                opacity: 1,
+                transform: {
+                  centerX: 0.5,
+                  centerY: 0.5,
+                  width: 1,
+                  height: 1,
+                  rotation: 0,
+                  flipHorizontal: false,
+                  flipVertical: false,
+                },
+                crop: { left: 0, top: 0, right: 0, bottom: 0 },
+              },
+            ],
+          },
+          {
+            id: "t-t",
+            type: "text",
+            muted: false,
+            hidden: false,
+            syncLocked: true,
+            clips: [
+              {
+                id: "cap1",
+                mediaRef: "text",
+                mediaType: "text",
+                sourceClipType: "text",
+                startFrame: 10,
+                durationFrames: 30,
+                trimStartFrame: 0,
+                trimEndFrame: 0,
+                speed: 1,
+                volume: 1,
+                fadeInFrames: 0,
+                fadeOutFrames: 0,
+                fadeInInterpolation: "smooth",
+                fadeOutInterpolation: "smooth",
+                opacity: 1,
+                captionGroupId: "g1",
+                textContent: "第一句字幕",
+                transform: {
+                  centerX: 0.5,
+                  centerY: 0.85,
+                  width: 1,
+                  height: 1,
+                  rotation: 0,
+                  flipHorizontal: false,
+                  flipVertical: false,
+                },
+                crop: { left: 0, top: 0, right: 0, bottom: 0 },
+              },
+            ],
+          },
+        ],
+      },
+    });
+    useEditorUiStore.setState({
+      toolMode: "pointer",
+      mediaPanelVisible: false,
+      inspectorPanelVisible: false,
+      selectedClipIds: new Set(["v1"]),
+    });
+
+    await act(async () => {
+      root!.render(<AgentPanel />);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const styleSelect = container!.querySelector<HTMLSelectElement>('select[aria-label="风格倾向"]')!;
+    await act(async () => setSelectValue(styleSelect, "knowledgeTalkingHead"));
+
+    expect(container!.querySelector('[data-testid="director-style-pack-panel"]')).not.toBeNull();
+    expect(useEditorUiStore.getState().toolMode).toBe("razor");
+    expect(useEditorUiStore.getState().inspectorTab).toBe("audio");
+
+    // Quick tool switches panel & tab
+    await act(async () =>
+      container!.querySelector<HTMLButtonElement>('[data-style-quick-tool="razorAndCaptions"]')!.click(),
+    );
+    expect(useEditorUiStore.getState().mediaPanelVisible).toBe(true);
+    expect(useEditorUiStore.getState().mediaTab).toBe("subtitle");
+
+    // One-click presets call existing undoable editActions
+    await act(async () => {
+      buttonWithText("插入风格标题卡").click();
+      await Promise.resolve();
+    });
+    expect(editMocks.addTextsAutoTrack).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      buttonWithText("套用字幕样式").click();
+      await Promise.resolve();
+    });
+    expect(editMocks.setClipProperties).toHaveBeenCalledWith(
+      ["cap1"],
+      expect.objectContaining({ respectProtectedFields: true }),
+    );
+
+    useEditorUiStore.setState({ selectedClipIds: new Set(["v1"]) });
+    await act(async () => {
+      buttonWithText("套用画面色调").click();
+      await Promise.resolve();
+    });
+    expect(editMocks.setColorGrade).toHaveBeenCalledWith(["v1"], expect.any(Object));
+
+    await act(async () => {
+      buttonWithText("套用切点叠化").click();
+      await Promise.resolve();
+    });
+    expect(editMocks.setTransition).toHaveBeenCalledWith("v1", "v2", "crossDissolve", 8);
+  });
+
+  it("persists cross-episode director memory without host paths and carries it into Episode 2", async () => {
+    await act(async () => {
+      root!.render(<AgentPanel />);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // Select Cozy Vlog and save it as cross-episode default style
+    const styleSelect = container!.querySelector<HTMLSelectElement>('select[aria-label="风格倾向"]')!;
+    await act(async () => setSelectValue(styleSelect, "cozyVlog"));
+    await act(async () => buttonWithText("设为跨集默认风格").click());
+
+    // Open cross-episode memory panel and save series profile + rule + episode snapshot
+    await act(async () =>
+      container!.querySelector<HTMLButtonElement>('[data-testid="director-memory-toggle"]')!.click(),
+    );
+    expect(container!.querySelectorAll("textarea")).toHaveLength(1);
+    expect(container!.querySelectorAll('[role="tab"]')).toHaveLength(1);
+
+    const introInput = container!.querySelector<HTMLInputElement>('input[aria-label="片头固定范式"]')!;
+    await act(async () => setInputValue(introInput, "固定 5 秒手冲空镜 /Users/julie/secret.mov"));
+    await act(async () => buttonWithText("保存系列偏好").click());
+
+    const ruleInput = container!.querySelector<HTMLInputElement>('input[aria-label="新增一条跨集规则"]')!;
+    await act(async () => setInputValue(ruleInput, "永远保留自然环境声"));
+    await act(async () => buttonWithText("记入跨集记忆").click());
+
+    await act(async () => buttonWithText("沉淀本集分段与风格").click());
+
+    const persisted = localStorage.getItem(DIRECTOR_MEMORY_STORAGE_KEY) ?? "";
+    expect(persisted).toContain("cozyVlog");
+    expect(persisted).toContain("Episode1");
+    expect(persisted).toContain("永远保留自然环境声");
+    expect(persisted).not.toContain("/Users/julie");
+
+    // Switch to Episode 2 -> default style & cross-episode memory carry over into watch prompt
+    await act(async () => {
+      useProjectStore.setState({
+        projectEpoch: 8,
+        projectPath: "/tmp/Episode2.opentake",
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(useDirectorStore.getState().styleHint).toBe("cozyVlog");
+    await act(async () => buttonWithText("填入输入框微调").click());
+    const composer = container!.querySelector<HTMLTextAreaElement>("textarea")!;
+    expect(composer.value).toContain("跨集导演记忆");
+    expect(composer.value).toContain("固定 5 秒手冲空镜");
+    expect(composer.value).toContain("永远保留自然环境声");
+    expect(composer.value).toContain("Episode1");
+    expect(composer.value).not.toContain("/Users/julie");
   });
 });
 

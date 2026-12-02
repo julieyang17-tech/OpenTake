@@ -10,6 +10,9 @@ import type {
   DirectorStage,
   DirectorStyleId,
 } from "../lib/directorWorkflow";
+import { isConcreteStylePackId } from "../lib/stylePacks";
+import { syncStylePackWorkspaceTools } from "../lib/stylePackActions";
+import { useDirectorMemoryStore } from "./directorMemoryStore";
 
 interface DirectorStoreState {
   projectEpoch: number | null;
@@ -25,6 +28,7 @@ interface DirectorStoreState {
   setExpanded: (expanded: boolean) => void;
   setStage: (stage: DirectorStage) => void;
   setStyleHint: (styleHint: DirectorStyleId) => void;
+  selectStylePack: (styleHint: DirectorStyleId) => void;
   setMediaScope: (mediaScope: DirectorMediaScope) => void;
   setWorkbenchSelectedIds: (ids: string[]) => void;
   setEpisodeNote: (episodeNote: string) => void;
@@ -54,16 +58,31 @@ export const useDirectorStore = create<DirectorStoreState>((set) => ({
       if (state.projectEpoch === projectEpoch && state.projectPath === projectPath) {
         return state;
       }
+      const memory = useDirectorMemoryStore.getState();
+      const carriedStyle: DirectorStyleId = memory.preferredStyleId ?? "auto";
+      if (memory.preferredStyleId && memory.autoSwitchWorkspaceTools) {
+        syncStylePackWorkspaceTools(memory.preferredStyleId);
+      }
       return {
         ...state,
         projectEpoch,
         projectPath,
         ...INITIAL_PROJECT_STATE,
+        styleHint: carriedStyle,
       };
     }),
   setExpanded: (expanded) => set({ expanded }),
   setStage: (stage) => set({ stage }),
   setStyleHint: (styleHint) => set({ styleHint }),
+  selectStylePack: (styleHint) => {
+    set({ styleHint });
+    if (
+      isConcreteStylePackId(styleHint) &&
+      useDirectorMemoryStore.getState().autoSwitchWorkspaceTools
+    ) {
+      syncStylePackWorkspaceTools(styleHint);
+    }
+  },
   setMediaScope: (mediaScope) => set({ mediaScope }),
   setWorkbenchSelectedIds: (workbenchSelectedIds) => set({ workbenchSelectedIds }),
   setEpisodeNote: (episodeNote) => set({ episodeNote }),

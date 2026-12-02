@@ -10,6 +10,7 @@ import { orderedEpisodeSegments } from "../../lib/episodeSegments";
 import { roughCutDurationFrames } from "../../lib/fieldProtection";
 import type { ClipType, UserRoughCutItemReq } from "../../lib/types";
 import { useChatStore } from "../../store/chatStore";
+import { useDirectorMemoryStore } from "../../store/directorMemoryStore";
 import { useDirectorStore } from "../../store/directorStore";
 import * as edit from "../../store/editActions";
 import { useMediaStore } from "../../store/mediaStore";
@@ -111,6 +112,7 @@ export function PersonalWorkbench() {
       folders,
       styleHint: director.styleHint,
       episodeNote: director.episodeNote,
+      memory: useDirectorMemoryStore.getState(),
       locale,
     });
     useChatStore.getState().setComposerDraft(prompt);
