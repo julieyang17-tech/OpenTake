@@ -40,9 +40,11 @@ import {
 } from "../../lib/types";
 import { useSettingsStore } from "../../store/settingsStore";
 import { mintSessionId, useChatStore } from "../../store/chatStore";
+import { useDirectorStore } from "../../store/directorStore";
 import { useEditorUiStore } from "../../store/uiStore";
 import { useProjectStore } from "../../store/projectStore";
 import { Reveal } from "../ui/Reveal";
+import { DirectorWorkflowCard } from "./DirectorWorkflowCard";
 
 const NO_KEY_HINT = /Settings|设置|API key/i;
 const HISTORY_RESYNC_RETRY_BASE_MS = 250;
@@ -270,6 +272,7 @@ export function AgentPanel() {
   ]);
 
   useEffect(() => {
+    useDirectorStore.getState().syncProject(projectEpoch, projectPath);
     const previousChat = useChatStore.getState();
     const sameProject = previousChat.projectEpoch === projectEpoch &&
       previousChat.projectPath === projectPath;
@@ -381,8 +384,8 @@ export function AgentPanel() {
     }
   }, [messages]);
 
-  async function send() {
-    const text = input.trim();
+  async function sendText(rawText: string) {
+    const text = rawText.trim();
     if (!text || interactionLocked || !projectPath) return;
     const sendingEpoch = projectEpoch;
     const sendingPath = projectPath;
@@ -418,6 +421,15 @@ export function AgentPanel() {
       );
       setPendingSessionId((current) => current === sendingSessionId ? null : current);
     }
+  }
+
+  async function send() {
+    await sendText(input);
+  }
+
+  function fillComposer(draft: string) {
+    inputRef.current = draft;
+    setInput(draft);
   }
 
   function cancel() {
@@ -631,6 +643,14 @@ export function AgentPanel() {
           );
         })}
       </div>
+
+      <DirectorWorkflowCard
+        messages={messages}
+        interactionLocked={interactionLocked}
+        canSendDirect={isTauri && Boolean(projectPath)}
+        onSendPrompt={sendText}
+        onFillComposer={fillComposer}
+      />
 
       <div
         ref={scrollRef}

@@ -5,19 +5,25 @@
 
 import { useMemo, useState } from "react";
 import { useT } from "../../i18n";
+import { buildDirectorWatchPrompt } from "../../lib/directorWorkflow";
 import { orderedEpisodeSegments } from "../../lib/episodeSegments";
 import { roughCutDurationFrames } from "../../lib/fieldProtection";
 import type { ClipType, UserRoughCutItemReq } from "../../lib/types";
+import { useChatStore } from "../../store/chatStore";
+import { useDirectorStore } from "../../store/directorStore";
 import * as edit from "../../store/editActions";
 import { useMediaStore } from "../../store/mediaStore";
 import { useProjectStore } from "../../store/projectStore";
+import { useEditorUiStore } from "../../store/uiStore";
 import { EpisodeSegmentManager } from "./EpisodeSegmentManager";
 
 const PLACABLE = new Set<ClipType>(["video", "audio", "image", "lottie"]);
 
 export function PersonalWorkbench() {
   const t = useT();
+  const locale: "zh-CN" | "en" = t("director.title") === "AI Director flow" ? "en" : "zh-CN";
   const items = useMediaStore((state) => state.items);
+  const folders = useMediaStore((state) => state.folders);
   const fps = useProjectStore((state) => state.timeline.fps);
   const episodeSegments = useProjectStore((state) => state.timeline.episodeSegments);
   const segments = useMemo(
@@ -87,6 +93,30 @@ export function PersonalWorkbench() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const askDirectorToWatch = () => {
+    if (shownIds.length === 0) {
+      setMessage(t("workbench.empty"));
+      return;
+    }
+    const checkedIds = shownIds.filter((id) => checked[id]);
+    const targetItems = (checkedIds.length > 0 ? checkedIds : shownIds)
+      .map((id) => byId.get(id))
+      .filter((item): item is NonNullable<typeof item> => item !== undefined);
+    const director = useDirectorStore.getState();
+    director.prepareFromWorkbench(checkedIds);
+    const prompt = buildDirectorWatchPrompt({
+      media: targetItems,
+      folders,
+      styleHint: director.styleHint,
+      episodeNote: director.episodeNote,
+      locale,
+    });
+    useChatStore.getState().setComposerDraft(prompt);
+    const ui = useEditorUiStore.getState();
+    if (!ui.agentPanelVisible) ui.toggleAgentPanel();
+    setMessage(t("director.workbenchPrepared"));
   };
 
   return (
@@ -167,6 +197,9 @@ export function PersonalWorkbench() {
           ))}
         </select>
       </label>
+      <button type="button" onClick={askDirectorToWatch} disabled={busy || shownIds.length === 0}>
+        {t("director.workbenchButton")}
+      </button>
       <button type="button" onClick={() => void place()} disabled={busy}>
         {t("workbench.place")}
       </button>

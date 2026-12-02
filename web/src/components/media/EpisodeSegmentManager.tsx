@@ -6,6 +6,7 @@
 
 import { useMemo, useState } from "react";
 import { useT } from "../../i18n";
+import { buildDirectorScopedExecutePrompt } from "../../lib/directorWorkflow";
 import {
   formatSegmentRangeSummary,
   mainSegmentDurationStatus,
@@ -18,6 +19,7 @@ import { totalFrames } from "../../lib/geometry";
 import { validRange } from "../../lib/timelineRange";
 import type { EpisodeSegment, EpisodeSegmentRole } from "../../lib/types";
 import { useChatStore } from "../../store/chatStore";
+import { useDirectorStore } from "../../store/directorStore";
 import * as edit from "../../store/editActions";
 import { useProjectStore } from "../../store/projectStore";
 import { useEditorUiStore } from "../../store/uiStore";
@@ -194,12 +196,16 @@ export function EpisodeSegmentManager() {
   };
 
   const handleAskAi = (segment: EpisodeSegment) => {
+    const director = useDirectorStore.getState();
+    director.prepareSegmentExecution(segment.id);
+    const locale: "zh-CN" | "en" = t("director.title") === "AI Director flow" ? "en" : "zh-CN";
     useChatStore.getState().setComposerDraft(
-      t("segments.aiDraft", {
-        name: segment.name,
-        id: segment.id,
-        start: segment.startFrame,
-        end: segment.endFrame,
+      buildDirectorScopedExecutePrompt({
+        segment,
+        fps: timeline.fps,
+        styleHint: director.styleHint,
+        episodeNote: director.episodeNote,
+        locale,
       }),
     );
     const ui = useEditorUiStore.getState();
