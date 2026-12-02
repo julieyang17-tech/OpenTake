@@ -1479,6 +1479,16 @@ const zh: Dict = {
   "cueLink.unbound": "已解除音效绑定。",
   "cueLink.noAudio": "当前项目还没有音频/音效素材。",
   "cueLink.openSoundCatalog": "去音效目录试听/导入",
+  "export.mode.jianying": "剪映 / CapCut 草稿 (.json)",
+  "export.jianying.hint": "导出微秒时间轴结构的 draft_content.json（支持整条时间线或单个命名分段）。仅导出工程 JSON，不复制原始媒体文件，需在剪映/CapCut 桌面端按本机路径导入核对。",
+  "export.jianying.done": "已生成剪映/CapCut 草稿 JSON：{name}",
+  "rangePatch.lockTrack": "锁定此轨道（防 AI 误改）",
+  "rangePatch.unlockTrack": "解锁此轨道",
+  "workbench.tag.all": "全部",
+  "workbench.tag.steady": "稳镜头",
+  "workbench.tag.shaky": "晃动",
+  "workbench.tag.introCandidate": "片头候选",
+  "workbench.tag.broll": "B-roll",
 };
 
 const en: Dict = {
@@ -2930,6 +2940,16 @@ const en: Dict = {
   "cueLink.unbound": "Unlinked audio cue.",
   "cueLink.noAudio": "No audio or SFX assets in this project yet.",
   "cueLink.openSoundCatalog": "Open Sound Effects catalog",
+  "export.mode.jianying": "Jianying / CapCut Draft (.json)",
+  "export.jianying.hint": "Exports a microsecond-timed draft_content.json for either the full timeline or one named segment. Exports project JSON only without copying raw media files.",
+  "export.jianying.done": "Generated Jianying / CapCut draft JSON: {name}",
+  "rangePatch.lockTrack": "Lock track against AI edits",
+  "rangePatch.unlockTrack": "Unlock track",
+  "workbench.tag.all": "All",
+  "workbench.tag.steady": "Steady",
+  "workbench.tag.shaky": "Shaky",
+  "workbench.tag.introCandidate": "Intro pick",
+  "workbench.tag.broll": "B-roll",
 };
 
 export const DICTS: Record<Locale, Dict> = {

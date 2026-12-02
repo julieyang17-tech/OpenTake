@@ -48,6 +48,7 @@ export function TimelineSegmentStrip({
   const pushToast = useEditorUiStore((state) => state.pushToast);
 
   const lockedSegmentIds = useTimelineLockStore((state) => state.lockedSegmentIds);
+  const lockedTrackIds = useTimelineLockStore((state) => state.lockedTrackIds);
   const toggleSegmentLock = useTimelineLockStore((state) => state.toggleSegmentLock);
 
   const hasMarkedRange = validRange(selectedTimelineRange) !== null;
@@ -62,6 +63,7 @@ export function TimelineSegmentStrip({
       selectedClipIds,
       selectedTimelineRange,
       lockedSegmentIds,
+      lockedTrackIds,
       styleHint: useDirectorStore.getState().styleHint,
       memory: useDirectorMemoryStore.getState(),
       locale,

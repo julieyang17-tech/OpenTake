@@ -49,13 +49,22 @@ export function buildRangeLockedAiPrompt(options: {
   selectedClipIds: ReadonlySet<string>;
   selectedTimelineRange: TimelineRange | null;
   lockedSegmentIds: readonly string[];
+  lockedTrackIds?: readonly string[];
   styleHint: DirectorStyleId;
   memory?: DirectorMemorySnapshot | null;
   locale?: "zh-CN" | "en";
 }): RangeLockedPromptResult {
   const locale = options.locale ?? "zh-CN";
   const safeFps = Number.isFinite(options.timeline.fps) && options.timeline.fps > 0 ? options.timeline.fps : 30;
-  const allClips = options.timeline.tracks.flatMap((track) => track.clips);
+  const lockedTrackSet = new Set(options.lockedTrackIds ?? []);
+  const clipTrackId = new Map<string, string>();
+  const allClips: Clip[] = [];
+  for (const track of options.timeline.tracks) {
+    for (const clip of track.clips) {
+      allClips.push(clip);
+      clipTrackId.set(clip.id, track.id);
+    }
+  }
   const segments = orderedEpisodeSegments(options.timeline);
   const lockedSet = new Set(options.lockedSegmentIds);
   const lockedSegments = segments.filter((segment) => lockedSet.has(segment.id));
@@ -69,6 +78,16 @@ export function buildRangeLockedAiPrompt(options: {
   let scopeSummary = "";
 
   if (selectedClips.length > 0) {
+    const touchedLockedTracks = selectedClips
+      .map((clip) => clipTrackId.get(clip.id))
+      .filter((trackId): trackId is string => Boolean(trackId && lockedTrackSet.has(trackId)));
+    if (touchedLockedTracks.length > 0) {
+      return {
+        ok: false,
+        reason: "locked",
+        lockedSegmentNames: [...new Set(touchedLockedTracks)],
+      };
+    }
     // Refuse if any selected clip lies inside a locked segment.
     const touchedLocked = lockedSegments.filter((seg) =>
       selectedClips.some((clip) => clipOverlapsRange(clip, seg.startFrame, seg.endFrame)),

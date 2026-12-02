@@ -25,6 +25,7 @@ import { X } from "lucide-react";
 import { Icon } from "../ui/Icon";
 import { Dropdown } from "../ui/Dropdown";
 import { useEditorUiStore } from "../../store/uiStore";
+import { useMediaStore } from "../../store/mediaStore";
 import { useProjectStore } from "../../store/projectStore";
 import { useT } from "../../i18n";
 import * as api from "../../lib/api";
@@ -35,6 +36,11 @@ import {
   orderedEpisodeSegments,
 } from "../../lib/episodeSegments";
 import { formatTimecode } from "../../lib/geometry";
+import {
+  buildJianyingDraftContent,
+  serializeJianyingDraft,
+  triggerJsonDownload,
+} from "../../lib/jianyingDraft";
 
 const MP4_EXT = "mp4";
 const MOV_EXT = "mov";
@@ -52,7 +58,7 @@ function focusableElements(container: HTMLElement): HTMLElement[] {
 
 /** Top-level export target: a rendered video, or a self-contained project
  *  bundle (upstream `ExportMode.video` / `.palmierProject`). */
-export type ExportMode = "video" | "bundle";
+export type ExportMode = "video" | "bundle" | "jianying";
 
 /** The container extension the backend's `resolve_preset` requires for a codec. */
 export function extForCodec(codec: ExportCodec): typeof MP4_EXT | typeof MOV_EXT {
@@ -268,6 +274,10 @@ export function ExportDialog() {
         id: "video" as const,
         label: t("export.mode.video", { ext: extForCodec(codec) }),
       },
+      {
+        id: "jianying" as const,
+        label: t("export.mode.jianying"),
+      },
     ],
     [codec, t],
   );
@@ -440,6 +450,29 @@ export function ExportDialog() {
     }
   }
 
+  async function onExportJianyingDraft(): Promise<void> {
+    if (busy) return;
+    setError(null);
+    const projectPath = useProjectStore.getState().projectPath;
+    const draft = buildJianyingDraftContent({
+      timeline,
+      media: useMediaStore.getState().items,
+      projectPath,
+      segment: selectedSegment ?? null,
+    });
+    const jsonText = serializeJianyingDraft(draft);
+    const filename = selectedSegment
+      ? defaultSegmentExportName(projectPath, selectedSegment.name, "draft_content.json")
+      : defaultExportName(projectPath, "draft_content.json");
+    const ok = triggerJsonDownload(filename, jsonText);
+    if (ok) {
+      pushToast(t("export.jianying.done", { name: filename }));
+      setOpen(false);
+    } else {
+      setError(t("export.unavailable"));
+    }
+  }
+
   async function onCancel(): Promise<void> {
     if (!busy) {
       setOpen(false);
@@ -589,6 +622,30 @@ export function ExportDialog() {
                 </Row>
               )}
             </>
+          ) : mode === "jianying" ? (
+            <>
+              {orderedSegments.length > 0 && (
+                <Row label={t("export.scope")}>
+                  <Dropdown
+                    value={selectedSegmentId}
+                    options={scopeOptions}
+                    onChange={(id) => setSelectedSegmentId(id)}
+                    ariaLabel={t("export.scope")}
+                    minWidth={160}
+                  />
+                </Row>
+              )}
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: "var(--fs-xs)",
+                  color: "var(--text-secondary)",
+                  lineHeight: 1.5,
+                }}
+              >
+                {t("export.jianying.hint")}
+              </p>
+            </>
           ) : (
             <p
               style={{
@@ -711,7 +768,7 @@ export function ExportDialog() {
           <button
             type="button"
             disabled={busy}
-            onClick={mode === "bundle" ? onExportBundle : onExport}
+            onClick={mode === "bundle" ? onExportBundle : mode === "jianying" ? onExportJianyingDraft : onExport}
             style={{
               height: 28,
               padding: "0 var(--space-lg)",
