@@ -41,6 +41,10 @@ import {
   serializeJianyingDraft,
   triggerJsonDownload,
 } from "../../lib/jianyingDraft";
+import {
+  buildSegmentConcatPlan,
+  triggerTextFileDownload,
+} from "../../lib/segmentConcatPlan";
 
 const MP4_EXT = "mp4";
 const MOV_EXT = "mov";
@@ -450,6 +454,24 @@ export function ExportDialog() {
     }
   }
 
+  function onDownloadConcatScript(): void {
+    const projectPath = useProjectStore.getState().projectPath;
+    const ext = extForCodec(codec);
+    const plan = buildSegmentConcatPlan({
+      timeline,
+      projectPath,
+      codec,
+      ext,
+    });
+    const scriptName = defaultExportName(projectPath, "concat-segments.sh");
+    const ok = triggerTextFileDownload(scriptName, plan.shellScript);
+    if (ok) {
+      pushToast(t("export.concat.done", { name: scriptName, count: plan.entries.length }));
+    } else {
+      setError(t("export.unavailable"));
+    }
+  }
+
   async function onExportJianyingDraft(): Promise<void> {
     if (busy) return;
     setError(null);
@@ -619,6 +641,32 @@ export function ExportDialog() {
                     ariaLabel={t("export.scope")}
                     minWidth={160}
                   />
+                </Row>
+              )}
+
+              {orderedSegments.length >= 2 && (
+                <Row
+                  label={t("export.concat.label")}
+                  hint={t("export.concat.hint", { count: orderedSegments.length })}
+                >
+                  <button
+                    type="button"
+                    data-testid="export-download-concat-script"
+                    disabled={busy}
+                    onClick={onDownloadConcatScript}
+                    style={{
+                      height: 24,
+                      padding: "0 8px",
+                      fontSize: "var(--fs-xs)",
+                      borderRadius: "var(--radius-xs-sm)",
+                      border: "var(--bw-thin) solid var(--border-primary)",
+                      background: "var(--bg-base)",
+                      color: "var(--text-primary)",
+                      cursor: busy ? "not-allowed" : "pointer",
+                    }}
+                  >
+                    {t("export.concat.download")}
+                  </button>
                 </Row>
               )}
             </>

@@ -37,10 +37,10 @@
 - 风格包完整预设与工具切换（`stylePacks.ts` + `stylePackActions.ts`）：Cozy Vlog 与知识口播 / 教学两套风格包，包含工作台工具自动同步与快捷切换、AI 优先/避免工具引导、以及一键标题卡/字幕样式（尊重锁定字段）/画面色调/切点叠化转场预设。
 - 跨集导演记忆（`directorMemory.ts` + `directorMemoryStore.ts`）：本机跨工程保存默认风格、系列偏好、自定义规则与往集分段快照，写入与注入提示词前自动剥离本机绝对路径，支持开关控制、单条删除与一键清空。
 - 效果与音效预览目录（`EffectCatalogTab.tsx` + `SoundLibraryTab.tsx`）：视觉效果支持分类筛选、原片对比、强度调节实时预览与一键套用/还原；音效支持项目音效与全局音效库试听、直接放播放头、收藏入库，以及风格参考提示音 Web Audio 实时试听与 AI 生成交接。
-- 预览安全区参考线与所见即所得文字微调（`SafeAreaOverlay.tsx` + `TextTab.tsx`）：预览画布底部支持一键切换「YouTube 16:9 安全区 / YouTube 片尾 End Screen 参考线」（仅预览叠加，不渲入成片）；文字检查器新增字号 `− / +` 快捷步进与背景/阴影透明度滑块。
+- 预览安全区参考线与所见即所得文字微调（`SafeAreaOverlay.tsx` + `TextTab.tsx`）：预览画布底部支持一键切换「YouTube 16:9 安全区 / YouTube 片尾 End Screen 参考线」（仅预览叠加，不渲入成片）；文字检查器新增字号 `− / +` 快捷步进、背景/阴影透明度滑块与 6 组一键 Vlog / 口播配色预设。
 - 段落加锁、选区限定发 AI 与修改前后对比撤销（`timelineLockStore.ts` + `rangeLockedPatch.ts` + `TimelineSegmentStrip.tsx` + `DirectorWorkflowCard.tsx`）：支持在时间线分段条一键锁定/解锁已确认段落（拦截 AI 误改）、一键仅把当前选中片段或 I/O 选区上下文发给 AI（带 `editScope`），并在 AI 修改后显示新增/修改/删除统计与一键撤销条。
-- 轨道头一键锁轨与素材初筛标签（`TrackHeaderColumn.tsx` + `PersonalWorkbench.tsx`）：每条轨道头新增编辑锁按钮防 AI 误改；个人初剪素材列表支持手动标记「稳镜头 / 晃动 / 片头候选 / B-roll」并按标签一键筛选。
-- 剪映 / CapCut 草稿 JSON 导出（`jianyingDraft.ts` + `ExportDialog.tsx`）：在导出对话框新增「剪映 / CapCut 草稿 (.json)」模式，支持按整条时间线或单个命名分段导出微秒时间轴 `draft_content.json`（仅导出工程 JSON，不复制原始媒体文件，未在第三方剪映客户端实测打开）。
+- 轨道头一键锁轨（前后端护栏）与素材初筛缩略图墙（`TrackHeaderColumn.tsx` + `editActions.ts` + `PersonalWorkbench.tsx`）：每条轨道头新增编辑锁按钮，同时拦截锁定轨道上的 AI 修改与手动移动/删减/裁切/切分/换片操作；个人初剪素材面板支持「列表 / 缩略图墙」视图切换、手动标记「稳镜头 / 晃动 / 片头候选 / B-roll」筛选，并可直接拖入时间轴触发槽位换片。
+- 剪映 / CapCut 草稿 JSON 导出与分段无损拼接脚本（`jianyingDraft.ts` + `segmentConcatPlan.ts` + `ExportDialog.tsx`）：在导出对话框新增「剪映 / CapCut 草稿 (.json)」模式，支持按整条时间线或单个命名分段导出微秒时间轴 `draft_content.json`（仅导出工程 JSON，不复制原始媒体文件，未在第三方剪映客户端实测打开）；当存在 2 个及以上命名分段时，支持一键下载带 `ffprobe` 规格一致性校验的 `ffmpeg -f concat -safe 0 ... -c copy` 无损拼接脚本（`.sh`）。
 - 拖拽槽位换镜头（`slotSwap.ts` + `TimelineContainer.tsx`）：按住 `Option/Alt` 拖拽（或开启时间线「槽位换片」开关后直接拖拽）同类型素材到已有镜头上，原地调用 `swapMedia` 保留原槽位时长与节奏点，不触发 AI。
 - 文字/贴纸入场音效绑定 Cue Link（`cueLink.ts` + `CueLinkSection.tsx`）：在文字或图片/Lottie 贴纸检查器中可绑定项目音效自动对齐起点帧并通过 `linkGroupId` 随拖动同步移动，支持独立静音开关、重新对齐与解除绑定。
 - 用户自选顺序的初剪命令 `placeUserRoughCut`，一次撤销；界面支持选择从第 0 帧新开轨道或接在上一段后面继续铺。

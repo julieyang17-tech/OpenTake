@@ -1489,6 +1489,21 @@ const zh: Dict = {
   "workbench.tag.shaky": "晃动",
   "workbench.tag.introCandidate": "片头候选",
   "workbench.tag.broll": "B-roll",
+  "workbench.view.list": "列表",
+  "workbench.view.wall": "缩略图墙",
+  "workbench.dragSlotSwapHint": "拖到时间轴可放置；按住 Option/Alt 或开启「槽位换片」可原位替换已有镜头",
+  "rangePatch.trackLockedEditBlocked": "该轨道已锁定，请先在轨道头解锁后再编辑",
+  "export.concat.label": "分段无损拼接",
+  "export.concat.hint": "按当前分辨率与编码分别导出 {count} 个分段后，运行此脚本自动校验规格并 FFmpeg concat -c copy 无损合成整片。",
+  "export.concat.download": "下载拼接脚本 (.sh)",
+  "export.concat.done": "已生成 {count} 段无损拼接脚本：{name}",
+  "workbench.palette.label": "快捷配色",
+  "workbench.palette.cozyCream": "奶油白 · 暖棕阴影",
+  "workbench.palette.warmCard": "柔米黑 · 奶白卡片",
+  "workbench.palette.highlightYellow": "重点黄 · 深色卡片",
+  "workbench.palette.cleanStroke": "纯白 · 经典黑描边",
+  "workbench.palette.mintTech": "薄荷绿 · 深灰卡片",
+  "workbench.palette.coralNote": "珊瑚橙 · 强调卡片",
 };
 
 const en: Dict = {
@@ -2950,6 +2965,21 @@ const en: Dict = {
   "workbench.tag.shaky": "Shaky",
   "workbench.tag.introCandidate": "Intro pick",
   "workbench.tag.broll": "B-roll",
+  "workbench.view.list": "List",
+  "workbench.view.wall": "Wall",
+  "workbench.dragSlotSwapHint": "Drag to timeline to place; hold Option/Alt or enable Slot Swap to replace an existing clip in place",
+  "rangePatch.trackLockedEditBlocked": "Track is locked. Unlock it in the track header before editing.",
+  "export.concat.label": "Lossless concat",
+  "export.concat.hint": "After exporting all {count} segments with the same preset, run this script to verify stream parity and assemble losslessly via FFmpeg concat -c copy.",
+  "export.concat.download": "Download concat (.sh)",
+  "export.concat.done": "Generated {count}-segment concat script: {name}",
+  "workbench.palette.label": "Quick palette",
+  "workbench.palette.cozyCream": "Cream white · Warm shadow",
+  "workbench.palette.warmCard": "Espresso ink · Warm card",
+  "workbench.palette.highlightYellow": "Highlight yellow · Dark card",
+  "workbench.palette.cleanStroke": "Pure white · Crisp stroke",
+  "workbench.palette.mintTech": "Mint · Slate card",
+  "workbench.palette.coralNote": "Coral · Callout card",
 };
 
 export const DICTS: Record<Locale, Dict> = {

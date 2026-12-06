@@ -18,6 +18,7 @@ import { buildInsertPlan, type InsertPlan } from "../lib/timelineInsert";
 import { checkProjectSettings } from "../lib/projectSettings";
 import { expandLinkGroup } from "../components/timeline/hitTest";
 import { useClipboardStore } from "./clipboardStore";
+import { useTimelineLockStore } from "./timelineLockStore";
 import { t } from "../i18n";
 import type {
   CaptionEntryReq,
@@ -311,8 +312,44 @@ export function buildMediaInsertPlan(
   );
 }
 
+/** Guard manual timeline mutations against frontend-locked tracks. */
+function isBlockedByLockedTrack(
+  clipIds: readonly string[],
+  targetTrackIndexes: readonly number[] = [],
+): boolean {
+  const locked = useTimelineLockStore.getState().lockedTrackIds;
+  if (locked.length === 0) return false;
+  const lockedSet = new Set(locked);
+  const tracks = useProjectStore.getState().timeline.tracks;
+  for (const idx of targetTrackIndexes) {
+    const target = tracks[idx];
+    if (target && lockedSet.has(target.id)) {
+      useEditorUiStore.getState().pushToast(t("rangePatch.trackLockedEditBlocked"));
+      return true;
+    }
+  }
+  if (clipIds.length === 0) return false;
+  const idSet = new Set(clipIds);
+  for (const track of tracks) {
+    if (!lockedSet.has(track.id)) continue;
+    if (track.clips.some((clip) => idSet.has(clip.id))) {
+      useEditorUiStore.getState().pushToast(t("rangePatch.trackLockedEditBlocked"));
+      return true;
+    }
+  }
+  return false;
+}
+
 export async function moveClips(moves: ClipMoveReq[]) {
   if (moves.length === 0) return;
+  if (
+    isBlockedByLockedTrack(
+      moves.map((m) => m.clipId),
+      moves.map((m) => m.toTrack),
+    )
+  ) {
+    return;
+  }
   await applyAndRefresh({ type: "moveClips", moves });
 }
 
@@ -371,16 +408,19 @@ export async function pasteClips(entries: PasteClipEntryReq[]) {
 
 export async function removeClips(clipIds: string[]) {
   if (clipIds.length === 0) return;
+  if (isBlockedByLockedTrack(clipIds)) return;
   await applyAndRefresh({ type: "removeClips", clipIds });
 }
 
 export async function splitClip(clipId: string, atFrame: number) {
+  if (isBlockedByLockedTrack([clipId])) return;
   await applyAndRefresh({ type: "splitClip", clipId, atFrame });
 }
 
 /** Split every requested target in one backend transaction and one Undo step. */
 export async function splitClips(clipIds: string[], atFrame: number) {
   if (clipIds.length === 0) return;
+  if (isBlockedByLockedTrack(clipIds)) return;
   await applyAndRefresh({ type: "splitClips", clipIds, atFrame });
 }
 
@@ -406,6 +446,7 @@ export async function freezeClipAtPlayhead(
 
 export async function trimClips(edits: TrimEditReq[]) {
   if (edits.length === 0) return;
+  if (isBlockedByLockedTrack(edits.map((e) => e.clipId))) return;
   await applyAndRefresh({ type: "trimClips", edits });
 }
 
@@ -688,12 +729,14 @@ export async function setKeyframeInterpolation(
 /** Ripple-delete project-frame ranges on a track, closing the gaps. */
 export async function rippleDeleteRanges(trackIndex: number, ranges: FrameRangeReq[]) {
   if (ranges.length === 0) return;
+  if (isBlockedByLockedTrack([], [trackIndex])) return;
   await applyAndRefresh({ type: "rippleDeleteRanges", trackIndex, ranges });
 }
 
 /** Ripple-delete selected clips as one atomic/undoable request. */
 export async function rippleDeleteClips(clipIds: string[]) {
   if (clipIds.length === 0) return;
+  if (isBlockedByLockedTrack(clipIds)) return;
   await applyAndRefresh({ type: "rippleDeleteClips", clipIds });
 }
 
@@ -732,6 +775,7 @@ export async function deleteFolder(folderIds: string[], expected?: ProjectEditId
  *  The backend intentionally consumes only `clipId` + `mediaRef`; it does not
  *  rewrite trim, duration, or type metadata. */
 export async function swapMedia(clipId: string, mediaRef: string) {
+  if (isBlockedByLockedTrack([clipId])) return;
   await applyAndRefresh({ type: "swapMedia", clipId, mediaRef });
 }
 

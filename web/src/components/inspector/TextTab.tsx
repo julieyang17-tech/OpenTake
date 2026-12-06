@@ -63,6 +63,80 @@ const ALIGN_ICON: Record<TextAlignment, LucideIcon> = {
   right: AlignRight,
 };
 
+interface TextPalettePreset {
+  id: string;
+  labelKey: string;
+  swatchFg: string;
+  swatchBg: string;
+  color: Rgba;
+  background: { enabled: boolean; color: Rgba };
+  border: { enabled: boolean; color: Rgba };
+  shadow: { enabled: boolean; color: Rgba; offsetX: number; offsetY: number; blur: number };
+}
+
+const TEXT_PALETTE_PRESETS: readonly TextPalettePreset[] = [
+  {
+    id: "cozyCream",
+    labelKey: "workbench.palette.cozyCream",
+    swatchFg: "#FFF9F0",
+    swatchBg: "#4B382A",
+    color: { r: 1, g: 0.976, b: 0.941, a: 1 },
+    background: { enabled: false, color: { r: 0.294, g: 0.22, b: 0.165, a: 0.72 } },
+    border: { enabled: false, color: { r: 0.294, g: 0.22, b: 0.165, a: 1 } },
+    shadow: { enabled: true, color: { r: 0.18, g: 0.12, b: 0.08, a: 0.75 }, offsetX: 0, offsetY: 2, blur: 8 },
+  },
+  {
+    id: "warmCard",
+    labelKey: "workbench.palette.warmCard",
+    swatchFg: "#2A211C",
+    swatchBg: "#FBF4E9",
+    color: { r: 0.165, g: 0.129, b: 0.11, a: 1 },
+    background: { enabled: true, color: { r: 0.984, g: 0.957, b: 0.914, a: 0.92 } },
+    border: { enabled: false, color: { r: 0, g: 0, b: 0, a: 1 } },
+    shadow: { enabled: false, color: { r: 0, g: 0, b: 0, a: 0.3 }, offsetX: 0, offsetY: 2, blur: 4 },
+  },
+  {
+    id: "highlightYellow",
+    labelKey: "workbench.palette.highlightYellow",
+    swatchFg: "#FFE066",
+    swatchBg: "#18181B",
+    color: { r: 1, g: 0.878, b: 0.4, a: 1 },
+    background: { enabled: true, color: { r: 0.094, g: 0.094, b: 0.106, a: 0.82 } },
+    border: { enabled: false, color: { r: 0, g: 0, b: 0, a: 1 } },
+    shadow: { enabled: true, color: { r: 0, g: 0, b: 0, a: 0.65 }, offsetX: 0, offsetY: 2, blur: 6 },
+  },
+  {
+    id: "cleanStroke",
+    labelKey: "workbench.palette.cleanStroke",
+    swatchFg: "#FFFFFF",
+    swatchBg: "#111111",
+    color: { r: 1, g: 1, b: 1, a: 1 },
+    background: { enabled: false, color: { r: 0, g: 0, b: 0, a: 0.6 } },
+    border: { enabled: true, color: { r: 0.07, g: 0.07, b: 0.07, a: 1 } },
+    shadow: { enabled: true, color: { r: 0, g: 0, b: 0, a: 0.7 }, offsetX: 0, offsetY: 2, blur: 6 },
+  },
+  {
+    id: "mintTech",
+    labelKey: "workbench.palette.mintTech",
+    swatchFg: "#A7F3D0",
+    swatchBg: "#111827",
+    color: { r: 0.655, g: 0.953, b: 0.816, a: 1 },
+    background: { enabled: true, color: { r: 0.067, g: 0.094, b: 0.153, a: 0.86 } },
+    border: { enabled: false, color: { r: 0, g: 0, b: 0, a: 1 } },
+    shadow: { enabled: false, color: { r: 0, g: 0, b: 0, a: 0.5 }, offsetX: 0, offsetY: 2, blur: 4 },
+  },
+  {
+    id: "coralNote",
+    labelKey: "workbench.palette.coralNote",
+    swatchFg: "#FFF5F5",
+    swatchBg: "#C2410C",
+    color: { r: 1, g: 0.96, b: 0.96, a: 1 },
+    background: { enabled: true, color: { r: 0.76, g: 0.255, b: 0.047, a: 0.88 } },
+    border: { enabled: false, color: { r: 0, g: 0, b: 0, a: 1 } },
+    shadow: { enabled: true, color: { r: 0, g: 0, b: 0, a: 0.45 }, offsetX: 0, offsetY: 2, blur: 6 },
+  },
+];
+
 export function TextTab({ clip, t }: { clip: Clip; t: TFunction }) {
   const [value, setValue] = useState(clip.textContent ?? "");
   const [style, setStyle] = useState<TextStyle>(() => completeTextStyle(clip.textStyle));
@@ -247,6 +321,52 @@ export function TextTab({ clip, t }: { clip: Clip; t: TFunction }) {
             color={style.color}
             onCommit={(color) => commitStyle({ ...style, color }, { color })}
           />
+        </Row>
+
+        <Row label={t("workbench.palette.label")}>
+          <div data-testid="text-palette-presets" style={{ display: "inline-flex", gap: 4 }}>
+            {TEXT_PALETTE_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                data-palette-preset={preset.id}
+                title={t(preset.labelKey)}
+                aria-label={t(preset.labelKey)}
+                onClick={() =>
+                  commitStyle(
+                    {
+                      ...style,
+                      color: preset.color,
+                      background: preset.background,
+                      border: preset.border,
+                      shadow: preset.shadow,
+                    },
+                    {
+                      color: preset.color,
+                      background: preset.background,
+                      border: preset.border,
+                      shadow: preset.shadow,
+                    },
+                  )
+                }
+                style={{
+                  width: 22,
+                  height: 20,
+                  padding: 0,
+                  borderRadius: "var(--radius-xs)",
+                  border: "var(--bw-thin) solid var(--border-primary)",
+                  background: preset.swatchBg,
+                  color: preset.swatchFg,
+                  fontSize: 10,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  lineHeight: 1,
+                }}
+              >
+                Aa
+              </button>
+            ))}
+          </div>
         </Row>
 
         <Row label={t("inspector.field.alignment")}>

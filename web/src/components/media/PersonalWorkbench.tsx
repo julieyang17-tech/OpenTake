@@ -3,12 +3,14 @@
  * Nothing here classifies footage or chooses an effect.
  */
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type DragEvent } from "react";
 import { useT } from "../../i18n";
+import { assetUrl } from "../../lib/asset";
 import { buildDirectorWatchPrompt } from "../../lib/directorWorkflow";
 import { orderedEpisodeSegments } from "../../lib/episodeSegments";
 import { roughCutDurationFrames } from "../../lib/fieldProtection";
-import type { ClipType, UserRoughCutItemReq } from "../../lib/types";
+import { setDraggingMedia } from "../../lib/mediaDragState";
+import type { ClipType, MediaItem, UserRoughCutItemReq } from "../../lib/types";
 import { useChatStore } from "../../store/chatStore";
 import { useDirectorMemoryStore } from "../../store/directorMemoryStore";
 import { useDirectorStore } from "../../store/directorStore";
@@ -23,12 +25,21 @@ import { useEditorUiStore } from "../../store/uiStore";
 import { EpisodeSegmentManager } from "./EpisodeSegmentManager";
 
 const PLACABLE = new Set<ClipType>(["video", "audio", "image", "lottie"]);
+const MEDIA_DND_TYPE = "application/x-opentake-media";
 const SCREENING_TAGS: readonly MediaScreeningTag[] = [
   "steady",
   "shaky",
   "introCandidate",
   "broll",
 ];
+
+function formatShortDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "0:00";
+  const total = Math.round(seconds);
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
 
 export function PersonalWorkbench() {
   const t = useT();
@@ -48,6 +59,7 @@ export function PersonalWorkbench() {
   const [order, setOrder] = useState<string[]>([]);
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [tagFilter, setTagFilter] = useState<MediaScreeningTag | "all">("all");
+  const [viewMode, setViewMode] = useState<"list" | "wall">("list");
   const [title, setTitle] = useState("");
   const [afterSegmentId, setAfterSegmentId] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -139,6 +151,16 @@ export function PersonalWorkbench() {
     setMessage(t("director.workbenchPrepared"));
   };
 
+  const onDragStartMedia = (event: DragEvent<HTMLElement>, item: MediaItem) => {
+    event.dataTransfer.setData(MEDIA_DND_TYPE, item.id);
+    event.dataTransfer.effectAllowed = "copy";
+    setDraggingMedia(item);
+  };
+
+  const onDragEndMedia = () => {
+    setDraggingMedia(null);
+  };
+
   return (
     <section
       aria-label={t("workbench.title")}
@@ -153,7 +175,53 @@ export function PersonalWorkbench() {
         gap: 6,
       }}
     >
-      <strong style={{ fontSize: "var(--fs-sm)" }}>{t("workbench.title")}</strong>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+        <strong style={{ fontSize: "var(--fs-sm)" }}>{t("workbench.title")}</strong>
+        {orderedIds.length > 0 ? (
+          <div style={{ display: "inline-flex", gap: 3 }}>
+            <button
+              type="button"
+              data-testid="workbench-view-list"
+              aria-pressed={viewMode === "list"}
+              onClick={() => setViewMode("list")}
+              style={{
+                fontSize: 10,
+                padding: "1px 5px",
+                borderRadius: "var(--radius-xs)",
+                border:
+                  viewMode === "list"
+                    ? "var(--bw-thin) solid var(--accent-primary)"
+                    : "var(--bw-thin) solid var(--border-primary)",
+                background: viewMode === "list" ? "var(--bg-elevated)" : "var(--bg-raised)",
+                color: "var(--text-primary)",
+                cursor: "pointer",
+              }}
+            >
+              {t("workbench.view.list")}
+            </button>
+            <button
+              type="button"
+              data-testid="workbench-view-wall"
+              aria-pressed={viewMode === "wall"}
+              onClick={() => setViewMode("wall")}
+              style={{
+                fontSize: 10,
+                padding: "1px 5px",
+                borderRadius: "var(--radius-xs)",
+                border:
+                  viewMode === "wall"
+                    ? "var(--bw-thin) solid var(--accent-primary)"
+                    : "var(--bw-thin) solid var(--border-primary)",
+                background: viewMode === "wall" ? "var(--bg-elevated)" : "var(--bg-raised)",
+                color: "var(--text-primary)",
+                cursor: "pointer",
+              }}
+            >
+              {t("workbench.view.wall")}
+            </button>
+          </div>
+        ) : null}
+      </div>
       <p style={{ margin: 0, fontSize: "var(--fs-xs)", color: "var(--text-tertiary)", lineHeight: 1.4 }}>
         {t("workbench.rule")}
       </p>
@@ -209,6 +277,132 @@ export function PersonalWorkbench() {
       ) : null}
       {shownIds.length === 0 ? (
         <p style={{ margin: 0, fontSize: "var(--fs-xs)" }}>{t("workbench.empty")}</p>
+      ) : viewMode === "wall" ? (
+        <div
+          data-testid="workbench-thumbnail-wall"
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+            gap: 6,
+          }}
+        >
+          {shownIds.map((id, index) => {
+            const item = byId.get(id);
+            if (!item) return null;
+            const itemTags = mediaTags[id] ?? [];
+            const thumb = assetUrl(item.thumbnail);
+            return (
+              <div
+                key={id}
+                draggable
+                onDragStart={(e) => onDragStartMedia(e, item)}
+                onDragEnd={onDragEndMedia}
+                title={t("workbench.dragSlotSwapHint")}
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 4,
+                  padding: 4,
+                  borderRadius: "var(--radius-sm)",
+                  border: checked[id]
+                    ? "var(--bw-thin) solid var(--accent-primary)"
+                    : "var(--bw-thin) solid var(--border-subtle)",
+                  background: "var(--bg-raised)",
+                  cursor: "grab",
+                }}
+              >
+                <div
+                  style={{
+                    position: "relative",
+                    aspectRatio: "16 / 9",
+                    width: "100%",
+                    borderRadius: "var(--radius-xs)",
+                    overflow: "hidden",
+                    background: "var(--bg-base)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  {thumb ? (
+                    <img
+                      src={thumb}
+                      alt={item.name}
+                      draggable={false}
+                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                    />
+                  ) : (
+                    <span style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase" }}>
+                      {item.type}
+                    </span>
+                  )}
+                  <input
+                    aria-label={t("workbench.include", { name: item.name })}
+                    type="checkbox"
+                    checked={checked[id] === true}
+                    onChange={(event) =>
+                      setChecked((current) => ({ ...current, [id]: event.target.checked }))
+                    }
+                    style={{ position: "absolute", top: 3, left: 3, margin: 0 }}
+                  />
+                  <span
+                    style={{
+                      position: "absolute",
+                      right: 3,
+                      bottom: 3,
+                      fontSize: 9,
+                      padding: "0 4px",
+                      borderRadius: 3,
+                      background: "rgba(0,0,0,0.72)",
+                      color: "#fff",
+                      fontVariantNumeric: "tabular-nums",
+                    }}
+                  >
+                    {formatShortDuration(item.duration)}
+                  </span>
+                </div>
+                <span
+                  style={{
+                    fontSize: 10,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  {index + 1}. {item.name}
+                </span>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
+                  {SCREENING_TAGS.map((tag) => {
+                    const active = itemTags.includes(tag);
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        data-media-tag={`${id}:${tag}`}
+                        aria-pressed={active}
+                        onClick={() => toggleMediaTag(id, tag)}
+                        style={{
+                          fontSize: 9,
+                          padding: "0 4px",
+                          borderRadius: "var(--radius-xs)",
+                          border: active
+                            ? "var(--bw-thin) solid var(--accent-primary)"
+                            : "var(--bw-thin) solid var(--border-subtle)",
+                          background: active ? "var(--bg-elevated)" : "transparent",
+                          color: active ? "var(--text-primary)" : "var(--text-tertiary)",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {t(`workbench.tag.${tag}`)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       ) : (
         shownIds.map((id, index) => {
           const item = byId.get(id);
