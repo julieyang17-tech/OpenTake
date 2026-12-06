@@ -53,7 +53,12 @@
 
 ## 未实现
 
-- 需后端/FFmpeg 配合的进阶项（详见 [后端 P0 交接任务单](backend-p0-handoff.md)）：`TextStyle` 行距与背景圆角渲染、`EpisodeSegmentRole::Outro` 片尾角色、分段独立渲染缓存与 FFmpeg `concat -c copy` 无损拼接、后端硬锁轨道/段落，以及导入期本地自动镜头切分与晃动检测。
+- **后端 P0 引擎补齐（详见 [后端 P0 交接任务单](backend-p0-handoff.md)）**：
+  - `TextStyle.lineHeight` 行距与 `Fill.cornerRadius` 圆角抗锯齿渲染（`opentake-domain` + `opentake-render` + `TextTab.tsx` 滑块，已在云端 Linux 跑通 `cargo test`）；
+  - `EpisodeSegmentRole::Outro` 片尾角色与工程保存/重开往返测试（已在云端 Linux 跑通 `cargo test`）；
+  - 轨道与段落持久化 `locked: bool` 后端硬锁，事务提交前拒绝修改并回滚（已在云端 Linux 跑通 `cargo test`）；
+  - 分段内容哈希缓存、规格一致性校验/自动转码对齐与 FFmpeg `concat -c copy` 无损拼接（`crates/opentake-media/src/segment_concat.rs`）；
+  - 导入期本地 FFmpeg 镜头切分与稳镜头/晃动分类引擎（`crates/opentake-media/src/screening.rs`）。
 - 按效果类型自动选择。
 - 教学整句、完整动作演示。
 - 多机位。

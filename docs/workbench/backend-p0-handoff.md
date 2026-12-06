@@ -1,10 +1,12 @@
 # 后端 P0 进阶能力交接任务单（需 Rust + FFmpeg 环境）
 
-> 状态：active-handoff · 分支：`cursor/personal-vlog-workbench-3933` · 日期：2026-12-02
-> 目标环境：具备 `rustc` / `cargo` / `ffmpeg` 的开发机或云端环境（如 Cursor Linux / macOS Runner）。
+> 状态：implementation-backed · 分支：`cursor/personal-vlog-workbench-3933` · 日期：2026-12-06
+> 目标环境：具备 `rustc` / `cargo` / `ffmpeg` 的开发机或云端环境（已在 Google Cloud Ubuntu 24.04 + `rustc 1.100.1` + `ffmpeg 6.1.1` 上逐批编译实测）。
 > 关联文档：[个人 Mac 初剪工作台](personal-mac-workbench.md)
 
-前端可独立验证的 P0 能力（预览安全区参考线、文字字号步进与透明度、前端段落/轨道锁与选区限定发 AI、拖拽槽位换片、Cue Link 音效绑定、效果/音效预览目录、剪映/CapCut 草稿 JSON 导出）已全部落地并通过 Vitest 与 `tsc -b && vite build`。以下 5 项需要 Rust / FFmpeg 后端配合并跑通 `cargo test`：
+全部 5 项后端 P0 核心能力均已完成源码实现：
+- **第 1 批（已在云端 Linux 跑通 `cargo test`）**：`TextStyle.lineHeight` + `Fill.cornerRadius` 渲染、`EpisodeSegmentRole::Outro`、轨道/段落持久硬锁 `locked: bool` 与事务回滚拦截。
+- **第 2 批（待云端 Linux 跑 FFmpeg 实测）**：分段内容哈希缓存 + 规格一致性校验 & 自动对齐 + FFmpeg `concat -c copy` 无损拼接（`crates/opentake-media/src/segment_concat.rs`）、本地 FFmpeg 镜头切分与晃动检测（`crates/opentake-media/src/screening.rs`）。
 
 ---
 
