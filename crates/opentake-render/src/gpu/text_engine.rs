@@ -200,11 +200,12 @@ fn rasterize_box(inner: &mut Inner, req: &TextRasterRequest<'_>) -> Option<Decod
     // rendering the non-glyph box styles directly when no face is available.
     if fs.db().faces().next().is_none() {
         let mut out = vec![0u8; (bw * bh * 4) as usize];
+        let scale = req.canvas.1 as f64 / CANVAS_BASIS_HEIGHT;
         if style.background.enabled {
-            fill_rect(&mut out, bw, bh, 0, 0, bw, bh, style.background.color);
+            let radius = style.background.corner_radius.unwrap_or(0.0).max(0.0) * scale;
+            fill_rounded_rect(&mut out, bw, bh, style.background.color, radius);
         }
         if style.border.enabled {
-            let scale = req.canvas.1 as f64 / CANVAS_BASIS_HEIGHT;
             let thickness = (2.0 * scale).round().max(1.0) as u32;
             stroke_rect(&mut out, bw, bh, thickness, style.border.color);
         }
@@ -214,7 +215,11 @@ fn rasterize_box(inner: &mut Inner, req: &TextRasterRequest<'_>) -> Option<Decod
     // Canvas-relative font size (upstream basis) — at least 1px.
     let font_px =
         (style.font_size * style.font_scale * (req.canvas.1 as f64 / CANVAS_BASIS_HEIGHT)).max(1.0);
-    let line_height = (font_px * 1.2) as f32;
+    let line_height_mult = style
+        .line_height
+        .filter(|v| v.is_finite() && *v > 0.2)
+        .unwrap_or(1.2);
+    let line_height = (font_px * line_height_mult) as f32;
     let metrics = Metrics::new(font_px as f32, line_height);
 
     let mut buffer = Buffer::new(fs, metrics);
@@ -265,8 +270,9 @@ fn rasterize_box(inner: &mut Inner, req: &TextRasterRequest<'_>) -> Option<Decod
     let mut out = vec![0u8; (bw * bh * 4) as usize];
 
     if style.background.enabled {
-        let c = style.background.color;
-        fill_rect(&mut out, bw, bh, 0, 0, bw, bh, c);
+        let scale = req.canvas.1 as f64 / CANVAS_BASIS_HEIGHT;
+        let radius = style.background.corner_radius.unwrap_or(0.0).max(0.0) * scale;
+        fill_rounded_rect(&mut out, bw, bh, style.background.color, radius);
     }
 
     if style.shadow.enabled {
@@ -339,6 +345,49 @@ fn composite_mask(out: &mut [u8], w: u32, h: u32, mask: &[u8], dx: i32, dy: i32,
             }
             let sa = (cov as f64 * ca).round() as u8;
             over(out, (ty as u32 * w + tx as u32) as usize, cr, cg, cb, sa);
+        }
+    }
+}
+
+/// Fill the full box with an optional rounded corner radius (anti-aliased SDF).
+fn fill_rounded_rect(out: &mut [u8], w: u32, h: u32, color: Rgba, radius: f64) {
+    let r = radius.clamp(0.0, (w.min(h) as f64) * 0.5);
+    if r <= 0.5 {
+        fill_rect(out, w, h, 0, 0, w, h, color);
+        return;
+    }
+    let (cr, cg, cb) = (ch8(color.r), ch8(color.g), ch8(color.b));
+    let base_a = color.a.clamp(0.0, 1.0);
+    let wf = w as f64;
+    let hf = h as f64;
+    for y in 0..h {
+        let py = y as f64 + 0.5;
+        let dy = if py < r {
+            r - py
+        } else if py > hf - r {
+            py - (hf - r)
+        } else {
+            0.0
+        };
+        for x in 0..w {
+            let px = x as f64 + 0.5;
+            let dx = if px < r {
+                r - px
+            } else if px > wf - r {
+                px - (wf - r)
+            } else {
+                0.0
+            };
+            let cov = if dx == 0.0 || dy == 0.0 {
+                1.0
+            } else {
+                let dist = (dx * dx + dy * dy).sqrt();
+                (r + 0.5 - dist).clamp(0.0, 1.0)
+            };
+            if cov > 0.0 {
+                let sa = (cov * base_a * 255.0).round() as u8;
+                over(out, (y * w + x) as usize, cr, cg, cb, sa);
+            }
         }
     }
 }
@@ -475,6 +524,26 @@ mod tests {
         // Background is opaque, so every pixel has full alpha regardless of fonts.
         let opaque = frame.rgba.as_chunks::<4>().0.iter().all(|px| px[3] == 255);
         assert!(opaque, "opaque background should fill the whole box");
+    }
+
+    #[test]
+    fn rounded_background_leaves_corner_pixels_transparent() {
+        let r = CosmicTextRasterizer::without_system_fonts();
+        let style = TextStyle {
+            background: opentake_domain::Fill::new(true, Rgba::new(0.1, 0.2, 0.3, 1.0))
+                .with_corner_radius(24.0),
+            line_height: Some(1.5),
+            ..TextStyle::default()
+        };
+        let frame = r.rasterize(&req("Hi", &style)).expect("frame");
+        // Top-left (0, 0) lies outside the rounded corner arc; center pixel is opaque.
+        assert_eq!(frame.rgba[3], 0, "top-left corner should be clipped");
+        let center_idx = ((frame.height / 2) * frame.width + (frame.width / 2)) as usize;
+        assert_eq!(
+            frame.rgba[center_idx * 4 + 3],
+            255,
+            "center pixel should be filled"
+        );
     }
 
     #[test]

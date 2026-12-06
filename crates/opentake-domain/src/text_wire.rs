@@ -94,9 +94,12 @@ impl From<StrictShadow> for Shadow {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct StrictFill {
     enabled: bool,
     color: StrictRgba,
+    #[serde(default)]
+    corner_radius: Option<f64>,
 }
 
 impl From<Fill> for StrictFill {
@@ -104,13 +107,18 @@ impl From<Fill> for StrictFill {
         Self {
             enabled: value.enabled,
             color: value.color.into(),
+            corner_radius: value.corner_radius,
         }
     }
 }
 
 impl From<StrictFill> for Fill {
     fn from(value: StrictFill) -> Self {
-        Fill::new(value.enabled, value.color.into())
+        Fill {
+            enabled: value.enabled,
+            color: value.color.into(),
+            corner_radius: value.corner_radius,
+        }
     }
 }
 

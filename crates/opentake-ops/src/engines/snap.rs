@@ -169,7 +169,8 @@ mod tests {
     fn track_with(clips: Vec<Clip>) -> Track {
         let mut t = Track::new("t", ClipType::Video);
         t.clips = clips;
-        t
+        t,
+        locked: false,
     }
 
     fn clip(id: &str, start: i32, dur: i32) -> Clip {

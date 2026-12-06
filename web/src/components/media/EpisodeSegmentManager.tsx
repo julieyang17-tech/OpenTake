@@ -123,7 +123,12 @@ export function EpisodeSegmentManager() {
     const start = others.reduce((maxEnd, segment) => Math.max(maxEnd, segment.endFrame), 0);
     const tlEnd = totalFrames(timeline);
     const fallbackEnd =
-      start + (role === "intro" ? 5 * Math.max(1, timeline.fps) : 4 * 60 * Math.max(1, timeline.fps));
+      start +
+      (role === "intro"
+        ? 5 * Math.max(1, timeline.fps)
+        : role === "outro"
+          ? 20 * Math.max(1, timeline.fps)
+          : 4 * 60 * Math.max(1, timeline.fps));
     setStartInput(String(start));
     setEndInput(String(tlEnd > start ? tlEnd : fallbackEnd));
     setErrorMessage(null);
@@ -395,7 +400,9 @@ export function EpisodeSegmentManager() {
             placeholder={
               role === "intro"
                 ? t("segments.namePlaceholderIntro")
-                : t("segments.namePlaceholderMain")
+                : role === "outro"
+                  ? t("segments.namePlaceholderOutro")
+                  : t("segments.namePlaceholderMain")
             }
           />
         </label>
@@ -409,6 +416,7 @@ export function EpisodeSegmentManager() {
           >
             <option value="intro">{t("segments.role.intro")}</option>
             <option value="main">{t("segments.role.main")}</option>
+            <option value="outro">{t("segments.role.outro")}</option>
           </select>
         </label>
       </div>

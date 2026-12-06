@@ -12,7 +12,8 @@ impl SourceMetrics for Metrics {
 fn video_track(id: &str, clips: Vec<Clip>) -> Track {
     let mut track = Track::new(id, ClipType::Video);
     track.clips = clips;
-    track
+    track,
+    locked: false,
 }
 
 #[test]

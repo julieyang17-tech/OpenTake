@@ -36,11 +36,14 @@ function completeTextStyle(style: TextStyle | undefined): TextStyle {
     background: {
       enabled: style?.background?.enabled ?? false,
       color: { r: 0, g: 0, b: 0, a: 0.6, ...style?.background?.color },
+      cornerRadius: style?.background?.cornerRadius,
     },
     border: {
       enabled: style?.border?.enabled ?? false,
       color: { r: 0, g: 0, b: 0, a: 1, ...style?.border?.color },
+      cornerRadius: style?.border?.cornerRadius,
     },
+    lineHeight: style?.lineHeight,
   };
 }
 
@@ -383,6 +386,27 @@ export function TextTab({ clip, t }: { clip: Clip; t: TFunction }) {
           </div>
         </Row>
 
+        <Row label={t("workbench.lineHeight")}>
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <input
+              type="range"
+              aria-label={t("workbench.lineHeight")}
+              min={80}
+              max={240}
+              step={5}
+              value={Math.round((style.lineHeight ?? 1.2) * 100)}
+              onChange={(event) => {
+                const lh = Math.round(Number(event.target.value)) / 100;
+                commitStyle({ ...style, lineHeight: lh }, { lineHeight: lh });
+              }}
+              style={{ width: 80 }}
+            />
+            <span style={{ fontSize: "var(--fs-xxs)", color: "var(--text-secondary)", minWidth: 28 }}>
+              {(style.lineHeight ?? 1.2).toFixed(2)}x
+            </span>
+          </div>
+        </Row>
+
         <ToggleColorRow
           label={t("inspector.field.background")}
           enabled={style.background.enabled}
@@ -401,22 +425,45 @@ export function TextTab({ clip, t }: { clip: Clip; t: TFunction }) {
           }
         />
         {style.background.enabled ? (
-          <Row label={t("workbench.backgroundOpacity")}>
-            <input
-              type="range"
-              aria-label={t("workbench.backgroundOpacity")}
-              min={0}
-              max={100}
-              step={5}
-              value={Math.round((style.background.color.a ?? 1) * 100)}
-              onChange={(event) => {
-                const alpha = Math.max(0, Math.min(1, Number(event.target.value) / 100));
-                const nextBg = { ...style.background, color: { ...style.background.color, a: alpha } };
-                commitStyle({ ...style, background: nextBg }, { background: nextBg });
-              }}
-              style={{ width: 96 }}
-            />
-          </Row>
+          <>
+            <Row label={t("workbench.backgroundOpacity")}>
+              <input
+                type="range"
+                aria-label={t("workbench.backgroundOpacity")}
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round((style.background.color.a ?? 1) * 100)}
+                onChange={(event) => {
+                  const alpha = Math.max(0, Math.min(1, Number(event.target.value) / 100));
+                  const nextBg = { ...style.background, color: { ...style.background.color, a: alpha } };
+                  commitStyle({ ...style, background: nextBg }, { background: nextBg });
+                }}
+                style={{ width: 96 }}
+              />
+            </Row>
+            <Row label={t("workbench.backgroundCornerRadius")}>
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <input
+                  type="range"
+                  aria-label={t("workbench.backgroundCornerRadius")}
+                  min={0}
+                  max={48}
+                  step={2}
+                  value={Math.round(style.background.cornerRadius ?? 0)}
+                  onChange={(event) => {
+                    const radius = Math.max(0, Number(event.target.value));
+                    const nextBg = { ...style.background, cornerRadius: radius };
+                    commitStyle({ ...style, background: nextBg }, { background: nextBg });
+                  }}
+                  style={{ width: 80 }}
+                />
+                <span style={{ fontSize: "var(--fs-xxs)", color: "var(--text-secondary)", minWidth: 28 }}>
+                  {Math.round(style.background.cornerRadius ?? 0)}px
+                </span>
+              </div>
+            </Row>
+          </>
         ) : null}
 
         <ToggleColorRow

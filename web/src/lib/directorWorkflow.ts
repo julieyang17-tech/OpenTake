@@ -303,7 +303,7 @@ export function buildDirectorScopedExecutePrompt(options: {
 
   return [
     `【AI 导演阶段 3 · 限定分段执行 · segmentId: ${options.segment.id}】`,
-    `请只修改片段「${options.segment.name}」（角色：${options.segment.role === "intro" ? "片头" : "正片"}，segmentId: ${options.segment.id}，范围：${rangeSummary}）。`,
+    `请只修改片段「${options.segment.name}」（角色：${options.segment.role === "intro" ? "片头" : options.segment.role === "outro" ? "片尾" : "正片"}，segmentId: ${options.segment.id}，范围：${rangeSummary}）。`,
     `沿用已讨论风格：${styleLabel(options.styleHint, locale)}。`,
     ...(note ? [`本集备忘：${note}`] : []),
     ...(stylePackLines.length > 0 ? ["", ...stylePackLines] : []),

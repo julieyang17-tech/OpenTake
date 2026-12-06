@@ -3014,6 +3014,7 @@ mod tests {
                 role: opentake_domain::EpisodeSegmentRole::Main,
                 start_frame: 90,
                 end_frame: 180,
+                locked: false,
             });
         assert_eq!(requested_frame_range(&timeline, None, None).unwrap(), None);
         assert_eq!(

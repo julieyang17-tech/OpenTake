@@ -4955,6 +4955,7 @@ mod tests {
                     role: opentake_domain::EpisodeSegmentRole::Main,
                     start_frame: 0,
                     end_frame: 1_000_000,
+                    locked: false,
                 },
             })
             .expect("test segment");
@@ -8827,6 +8828,7 @@ mod tests {
             role: opentake_domain::EpisodeSegmentRole::Main,
             start_frame: 0,
             end_frame: 1_000_000,
+            locked: false,
         });
         let mut m = MediaManifest::new();
         m.entries.push(audio_entry("aud", "Voice"));
@@ -9027,6 +9029,7 @@ mod tests {
             role: opentake_domain::EpisodeSegmentRole::Main,
             start_frame: 0,
             end_frame: 1_000_000,
+            locked: false,
         });
         tl
     }

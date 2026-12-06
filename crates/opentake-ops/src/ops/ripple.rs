@@ -686,7 +686,8 @@ mod tests {
         let mut t = Track::new("t", ClipType::Video);
         t.clips = clips;
         t.sync_locked = sync;
-        t
+        t,
+        locked: false,
     }
 
     #[test]

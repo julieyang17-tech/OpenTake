@@ -113,7 +113,7 @@ export interface Transition {
   durationFrames: number;
 }
 
-export type EpisodeSegmentRole = "intro" | "main";
+export type EpisodeSegmentRole = "intro" | "main" | "outro";
 
 /** Half-open `[startFrame, endFrame)` section of one episode. */
 export interface EpisodeSegment {
@@ -122,6 +122,7 @@ export interface EpisodeSegment {
   role: EpisodeSegmentRole;
   startFrame: number;
   endFrame: number;
+  locked?: boolean;
 }
 
 export interface Timeline {
@@ -178,6 +179,7 @@ export interface Track {
   muted: boolean;
   hidden: boolean;
   syncLocked: boolean; // default true
+  locked?: boolean;
   clips: Clip[];
   // displayHeight is NOT in JSON — it's a UI-only field (default 50, 32..200).
 }
@@ -216,6 +218,7 @@ export interface Shadow {
 export interface Fill {
   enabled: boolean;
   color: Rgba;
+  cornerRadius?: number;
 }
 
 export interface TextStyle {
@@ -227,6 +230,7 @@ export interface TextStyle {
   shadow: Shadow;
   background: Fill;
   border: Fill;
+  lineHeight?: number;
 }
 
 export interface Transform {
@@ -434,6 +438,7 @@ export interface TextStylePatch {
   shadow?: Shadow;
   background?: Fill;
   border?: Fill;
+  lineHeight?: number;
 }
 
 export interface Clip {

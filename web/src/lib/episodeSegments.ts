@@ -91,6 +91,12 @@ export function nextEpisodeSegmentId(
     while (used.has(`intro-${index}`)) index += 1;
     return `intro-${index}`;
   }
+  if (role === "outro") {
+    if (!used.has("outro")) return "outro";
+    let index = 2;
+    while (used.has(`outro-${index}`)) index += 1;
+    return `outro-${index}`;
+  }
   let index = 1;
   while (used.has(`main-${index}`)) index += 1;
   return `main-${index}`;

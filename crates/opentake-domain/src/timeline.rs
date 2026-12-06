@@ -53,6 +53,7 @@ pub struct ScriptAssemblyPlan {
 pub enum EpisodeSegmentRole {
     Intro,
     Main,
+    Outro,
 }
 
 /// Named section of an episode. Segments are ordered by `start_frame` when
@@ -65,6 +66,8 @@ pub struct EpisodeSegment {
     pub role: EpisodeSegmentRole,
     pub start_frame: i32,
     pub end_frame: i32,
+    #[serde(default)]
+    pub locked: bool,
 }
 
 impl EpisodeSegment {
@@ -414,6 +417,8 @@ pub struct Track {
         deserialize_with = "deserialize_true_on_error"
     )]
     pub sync_locked: bool,
+    #[serde(default, deserialize_with = "deserialize_default_on_error")]
+    pub locked: bool,
     #[serde(default)]
     pub clips: Vec<Clip>,
 }
@@ -421,10 +426,17 @@ pub struct Track {
 impl Track {
     /// Persisted keys owned by Track's wire schema. Compatibility scanning
     /// consumes this metadata instead of duplicating field names downstream.
-    pub const WIRE_FIELDS: &'static [&'static str] =
-        &["id", "type", "muted", "hidden", "syncLocked", "clips"];
+    pub const WIRE_FIELDS: &'static [&'static str] = &[
+        "id",
+        "type",
+        "muted",
+        "hidden",
+        "syncLocked",
+        "locked",
+        "clips",
+    ];
     pub const TOLERANT_SCALAR_WIRE_FIELDS: &'static [&'static str] =
-        &["id", "muted", "hidden", "syncLocked"];
+        &["id", "muted", "hidden", "syncLocked", "locked"];
     pub const ID_WIRE_FIELD: &'static str = "id";
     pub const CLIPS_WIRE_FIELD: &'static str = "clips";
 
@@ -437,6 +449,7 @@ impl Track {
             muted: false,
             hidden: false,
             sync_locked: true,
+            locked: false,
             clips: Vec::new(),
         }
     }
@@ -780,6 +793,7 @@ mod tests {
             role: EpisodeSegmentRole::Intro,
             start_frame: 0,
             end_frame: 90,
+            locked: false,
         });
         timeline.episode_segments.push(EpisodeSegment {
             id: "main-1".into(),
@@ -787,6 +801,7 @@ mod tests {
             role: EpisodeSegmentRole::Main,
             start_frame: 90,
             end_frame: 90 + 4 * 60 * 30,
+            locked: false,
         });
         let json = serde_json::to_string(&timeline).unwrap();
         let restored: Timeline = serde_json::from_str(&json).unwrap();

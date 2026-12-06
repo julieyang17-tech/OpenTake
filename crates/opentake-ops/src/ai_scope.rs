@@ -455,6 +455,7 @@ mod tests {
             role: EpisodeSegmentRole::Main,
             start_frame: 0,
             end_frame: 120,
+            locked: false,
         });
         let mut inside = Track::new("track-main", ClipType::Video);
         let mut clip = Clip::new("inside", "media", 0, 30);

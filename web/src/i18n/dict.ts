@@ -1504,6 +1504,10 @@ const zh: Dict = {
   "workbench.palette.cleanStroke": "纯白 · 经典黑描边",
   "workbench.palette.mintTech": "薄荷绿 · 深灰卡片",
   "workbench.palette.coralNote": "珊瑚橙 · 强调卡片",
+  "workbench.lineHeight": "行距",
+  "workbench.backgroundCornerRadius": "背景圆角",
+  "segments.role.outro": "片尾",
+  "segments.namePlaceholderOutro": "例如：片尾 End Screen",
 };
 
 const en: Dict = {
@@ -2980,6 +2984,10 @@ const en: Dict = {
   "workbench.palette.cleanStroke": "Pure white · Crisp stroke",
   "workbench.palette.mintTech": "Mint · Slate card",
   "workbench.palette.coralNote": "Coral · Callout card",
+  "workbench.lineHeight": "Line height",
+  "workbench.backgroundCornerRadius": "Corner radius",
+  "segments.role.outro": "Outro",
+  "segments.namePlaceholderOutro": "e.g. Outro / End Screen",
 };
 
 export const DICTS: Record<Locale, Dict> = {

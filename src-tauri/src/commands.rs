@@ -1572,6 +1572,8 @@ pub enum EditRequest {
         muted: Option<bool>,
         hidden: Option<bool>,
         sync_locked: Option<bool>,
+        #[serde(default)]
+        locked: Option<bool>,
     },
     #[serde(rename_all = "camelCase")]
     CreateFolder {
@@ -1876,11 +1878,13 @@ impl EditRequest {
                 muted,
                 hidden,
                 sync_locked,
+                locked,
             } => EditCommand::SetTrackProps {
                 track_index,
                 muted,
                 hidden,
                 sync_locked,
+                locked,
             },
             EditRequest::CreateFolder {
                 name,
@@ -2138,6 +2142,8 @@ pub struct TextStylePatchDto {
     pub background: Option<opentake_domain::Fill>,
     #[serde(default)]
     pub border: Option<opentake_domain::Fill>,
+    #[serde(default)]
+    pub line_height: Option<f64>,
 }
 
 impl TextStylePatchDto {
@@ -2151,6 +2157,7 @@ impl TextStylePatchDto {
             shadow: self.shadow,
             background: self.background,
             border: self.border,
+            line_height: self.line_height,
         }
     }
 }

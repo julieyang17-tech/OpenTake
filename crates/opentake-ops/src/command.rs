@@ -1147,6 +1147,7 @@ pub enum EditCommand {
         muted: Option<bool>,
         hidden: Option<bool>,
         sync_locked: Option<bool>,
+        locked: Option<bool>,
     },
     /// Create a media-library folder.
     CreateFolder {
@@ -1209,6 +1210,59 @@ pub enum EditCommand {
     Redo,
 }
 
+fn timeline_has_locks(timeline: &Timeline) -> bool {
+    timeline.tracks.iter().any(|t| t.locked)
+        || timeline.episode_segments.iter().any(|s| s.locked)
+}
+
+fn verify_locks_preserved(before: &Timeline, after: &Timeline) -> Result<(), EditError> {
+    for track in &before.tracks {
+        if !track.locked {
+            continue;
+        }
+        let after_track = after.tracks.iter().find(|t| t.id == track.id);
+        match after_track {
+            Some(at) if at.clips == track.clips => {}
+            _ => {
+                return Err(EditError::Invalid(format!(
+                    "Track '{}' is locked; unlock it before editing",
+                    track.id
+                )));
+            }
+        }
+    }
+    for segment in &before.episode_segments {
+        if !segment.locked {
+            continue;
+        }
+        let overlapping = |tl: &Timeline| -> Vec<(String, Vec<Clip>)> {
+            tl.tracks
+                .iter()
+                .map(|t| {
+                    let clips: Vec<Clip> = t
+                        .clips
+                        .iter()
+                        .filter(|c| {
+                            let end = c.start_frame.saturating_add(c.duration_frames);
+                            c.start_frame < segment.end_frame && end > segment.start_frame
+                        })
+                        .cloned()
+                        .collect();
+                    (t.id.clone(), clips)
+                })
+                .filter(|(_, clips)| !clips.is_empty())
+                .collect()
+        };
+        if overlapping(before) != overlapping(after) {
+            return Err(EditError::Invalid(format!(
+                "Segment '{}' is locked; unlock it before editing",
+                segment.name
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Apply `command` to `state`, minting any new ids from `ids`. See the module
 /// docs for the transaction model.
 pub fn apply(
@@ -1220,6 +1274,29 @@ pub fn apply(
     // the complete persisted graph before even that read; undo/redo additionally
     // validate their candidate history snapshot before replacing live state.
     validate_timeline_frame_arithmetic(&state.timeline, "timeline")?;
+    let bypass_lock_check = matches!(
+        command,
+        EditCommand::Undo
+            | EditCommand::Redo
+            | EditCommand::SetTrackProps { .. }
+            | EditCommand::UpsertEpisodeSegment { .. }
+            | EditCommand::RemoveEpisodeSegment { .. }
+    );
+    if !bypass_lock_check && timeline_has_locks(&state.timeline) {
+        let mut candidate = state.clone();
+        let res = apply_inner(&mut candidate, command, ids)?;
+        verify_locks_preserved(&state.timeline, &candidate.timeline)?;
+        *state = candidate;
+        return Ok(res);
+    }
+    apply_inner(state, command, ids)
+}
+
+fn apply_inner(
+    state: &mut EditorState,
+    command: EditCommand,
+    ids: &dyn IdGen,
+) -> Result<EditResult, EditError> {
     match command {
         EditCommand::Undo => {
             let before = state.snapshot();
@@ -1491,7 +1568,8 @@ pub fn apply(
             muted,
             hidden,
             sync_locked,
-        } => set_track_props(state, track_index, muted, hidden, sync_locked),
+            locked,
+        } => set_track_props(state, track_index, muted, hidden, sync_locked, locked),
         EditCommand::CreateFolder {
             name,
             parent_folder_id,
@@ -2846,6 +2924,7 @@ fn set_track_props(
     muted: Option<bool>,
     hidden: Option<bool>,
     sync_locked: Option<bool>,
+    locked: Option<bool>,
 ) -> Result<EditResult, EditError> {
     if track_index >= state.timeline.tracks.len() {
         return Err(EditError::Invalid(format!(
@@ -2866,6 +2945,9 @@ fn set_track_props(
             }
             if let Some(s) = sync_locked {
                 track.sync_locked = s;
+            }
+            if let Some(l) = locked {
+                track.locked = l;
             }
             Ok(Vec::new())
         },
@@ -4813,6 +4895,12 @@ fn apply_text_style_patch(clip: &mut Clip, patch: &opentake_domain::TextStylePat
             wrote = true;
         }
     }
+    if let Some(value) = patch.line_height {
+        if !keep(opentake_domain::ProtectedField::TextFontScale) {
+            style.line_height = Some(value);
+            wrote = true;
+        }
+    }
     if wrote {
         clip.text_style = Some(style);
     }
@@ -4831,6 +4919,22 @@ fn validate_text_style_patch(patch: &opentake_domain::TextStylePatch) -> Result<
             return Err(EditError::Invalid(
                 "font scale must be finite and > 0".into(),
             ));
+        }
+    }
+    if let Some(lh) = patch.line_height {
+        if !lh.is_finite() || !(0.5..=4.0).contains(&lh) {
+            return Err(EditError::Invalid(
+                "line height must be finite and between 0.5 and 4.0".into(),
+            ));
+        }
+    }
+    for fill in [patch.background, patch.border].into_iter().flatten() {
+        if let Some(radius) = fill.corner_radius {
+            if !radius.is_finite() || radius < 0.0 {
+                return Err(EditError::Invalid(
+                    "corner radius must be finite and >= 0".into(),
+                ));
+            }
         }
     }
     Ok(())
@@ -7328,6 +7432,7 @@ mod insert_track_tests {
                 muted: Some(true),
                 hidden: Some(true),
                 sync_locked: None,
+                locked: Some(true),
             },
             &ids,
         )
@@ -7335,6 +7440,7 @@ mod insert_track_tests {
         assert!(res.changed);
         assert!(state.timeline.tracks[0].muted);
         assert!(state.timeline.tracks[0].hidden);
+        assert!(state.timeline.tracks[0].locked);
         assert_eq!(state.timeline.tracks[0].sync_locked, prev_sync);
     }
 
@@ -7349,10 +7455,76 @@ mod insert_track_tests {
                 muted: Some(true),
                 hidden: None,
                 sync_locked: None,
+                locked: None,
             },
             &ids,
         );
         assert!(err.is_err());
+    }
+
+    #[test]
+    fn locked_track_rejects_clip_edits_and_rolls_back() {
+        let mut state = EditorState::default();
+        let ids = SeqIdGen::default();
+        apply(
+            &mut state,
+            EditCommand::InsertTrack {
+                kind: ClipType::Video,
+                at: None,
+            },
+            &ids,
+        )
+        .unwrap();
+        let mut clip = Clip::new("c1", "m1", 0, 90);
+        clip.media_type = ClipType::Video;
+        state.timeline.tracks[0].clips.push(clip);
+        state.timeline.tracks[0].locked = true;
+
+        let err = apply(
+            &mut state,
+            EditCommand::RemoveClips {
+                clip_ids: vec!["c1".into()],
+            },
+            &ids,
+        );
+        assert!(err.is_err());
+        assert_eq!(state.timeline.tracks[0].clips.len(), 1);
+    }
+
+    #[test]
+    fn locked_segment_rejects_clip_edits_and_rolls_back() {
+        let mut state = EditorState::default();
+        let ids = SeqIdGen::default();
+        apply(
+            &mut state,
+            EditCommand::InsertTrack {
+                kind: ClipType::Video,
+                at: None,
+            },
+            &ids,
+        )
+        .unwrap();
+        let mut clip = Clip::new("c1", "m1", 0, 90);
+        clip.media_type = ClipType::Video;
+        state.timeline.tracks[0].clips.push(clip);
+        state.timeline.episode_segments.push(opentake_domain::EpisodeSegment {
+            id: "intro".into(),
+            name: "Intro".into(),
+            role: opentake_domain::EpisodeSegmentRole::Intro,
+            start_frame: 0,
+            end_frame: 120,
+            locked: true,
+        });
+
+        let err = apply(
+            &mut state,
+            EditCommand::RemoveClips {
+                clip_ids: vec!["c1".into()],
+            },
+            &ids,
+        );
+        assert!(err.is_err());
+        assert_eq!(state.timeline.tracks[0].clips.len(), 1);
     }
 }
 
@@ -9644,6 +9816,7 @@ mod user_rough_cut_tests {
                     role: opentake_domain::EpisodeSegmentRole::Intro,
                     start_frame: 0,
                     end_frame: 90,
+                    locked: false,
                 },
             },
             &ids,
@@ -9658,6 +9831,7 @@ mod user_rough_cut_tests {
                     role: opentake_domain::EpisodeSegmentRole::Main,
                     start_frame: 90,
                     end_frame: 90 + 4 * 60 * 30,
+                    locked: false,
                 },
             },
             &ids,
@@ -9672,6 +9846,7 @@ mod user_rough_cut_tests {
                     role: opentake_domain::EpisodeSegmentRole::Main,
                     start_frame: 80,
                     end_frame: 100,
+                    locked: false,
                 },
             },
             &ids,

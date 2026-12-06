@@ -416,6 +416,7 @@ fn episode_segments_survive_save_and_reopen() {
             role: EpisodeSegmentRole::Intro,
             start_frame: 0,
             end_frame: 90,
+            locked: true,
         },
         EpisodeSegment {
             id: "main-1".into(),
@@ -423,6 +424,15 @@ fn episode_segments_survive_save_and_reopen() {
             role: EpisodeSegmentRole::Main,
             start_frame: 90,
             end_frame: 90 + 4 * 60 * 30,
+            locked: false,
+        },
+        EpisodeSegment {
+            id: "outro".into(),
+            name: "片尾".into(),
+            role: EpisodeSegmentRole::Outro,
+            start_frame: 90 + 4 * 60 * 30,
+            end_frame: 90 + 4 * 60 * 30 + 20 * 30,
+            locked: false,
         },
     ];
     project.timeline = timeline;
@@ -440,6 +450,7 @@ fn project_segments() -> Vec<EpisodeSegment> {
             role: EpisodeSegmentRole::Intro,
             start_frame: 0,
             end_frame: 90,
+            locked: true,
         },
         EpisodeSegment {
             id: "main-1".into(),
@@ -447,6 +458,15 @@ fn project_segments() -> Vec<EpisodeSegment> {
             role: EpisodeSegmentRole::Main,
             start_frame: 90,
             end_frame: 90 + 4 * 60 * 30,
+            locked: false,
+        },
+        EpisodeSegment {
+            id: "outro".into(),
+            name: "片尾".into(),
+            role: EpisodeSegmentRole::Outro,
+            start_frame: 90 + 4 * 60 * 30,
+            end_frame: 90 + 4 * 60 * 30 + 20 * 30,
+            locked: false,
         },
     ]
 }

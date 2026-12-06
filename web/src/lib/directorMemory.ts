@@ -250,10 +250,14 @@ export function summarizeTimelineSegmentsForMemory(
       locale === "en"
         ? segment.role === "intro"
           ? "Intro"
-          : "Main"
+          : segment.role === "outro"
+            ? "Outro"
+            : "Main"
         : segment.role === "intro"
           ? "片头"
-          : "正片";
+          : segment.role === "outro"
+            ? "片尾"
+            : "正片";
     return `${roleLabel}「${segment.name}」(${formatSegmentRangeSummary(segment, timeline.fps)})`;
   });
   const suffix = ordered.length > 6 ? (locale === "en" ? ` +${ordered.length - 6} more` : ` 等共 ${ordered.length} 段`) : "";
