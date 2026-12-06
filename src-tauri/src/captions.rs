@@ -46,7 +46,7 @@ pub enum CaptionSource {
     Auto,
     /// Only clips on the track with this id.
     #[serde(rename_all = "camelCase")]
-    Track { track_id: String, locked: false, },
+    Track { track_id: String },
     /// Only these clip ids.
     #[serde(rename_all = "camelCase")]
     Clips { clip_ids: Vec<String> },
@@ -339,7 +339,7 @@ fn eligible_targets<'a>(
         .collect();
 
     let want_track: Option<&str> = match source {
-        CaptionSource::Track { track_id, locked: false, } => Some(track_id.as_str()),
+        CaptionSource::Track { track_id } => Some(track_id.as_str()),
         _ => None,
     };
     let want_clips: Option<std::collections::BTreeSet<&str>> = match source {
@@ -573,7 +573,6 @@ mod tests {
             &m,
             &CaptionSource::Track {
                 track_id: "a".into(),
-                locked: false,
             },
         );
         assert_eq!(targets.len(), 1);
@@ -584,7 +583,6 @@ mod tests {
             &m,
             &CaptionSource::Track {
                 track_id: "v".into(),
-                locked: false,
             },
         );
         assert!(none.is_empty());

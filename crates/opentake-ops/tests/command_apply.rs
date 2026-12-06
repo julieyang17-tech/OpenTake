@@ -32,16 +32,14 @@ fn video_track(id: &str, sync: bool, clips: Vec<Clip>) -> Track {
     let mut t = Track::new(id, ClipType::Video);
     t.sync_locked = sync;
     t.clips = clips;
-    t,
-    locked: false,
+    t
 }
 
 fn audio_track(id: &str, sync: bool, clips: Vec<Clip>) -> Track {
     let mut t = Track::new(id, ClipType::Audio);
     t.sync_locked = sync;
     t.clips = clips;
-    t,
-    locked: false,
+    t
 }
 
 fn state(tracks: Vec<Track>) -> EditorState {

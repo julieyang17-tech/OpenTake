@@ -109,8 +109,7 @@ mod tests {
     fn track(id: &str, kind: ClipType, clips: Vec<Clip>) -> Track {
         let mut track = Track::new(id, kind);
         track.clips = clips;
-        track,
-        locked: false,
+        track
     }
 
     fn clip(id: &str, media_ref: &str, start: i32, duration: i32) -> Clip {

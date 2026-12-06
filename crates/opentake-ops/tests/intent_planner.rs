@@ -12,8 +12,7 @@ fn clip(id: &str, start: i32, dur: i32) -> Clip {
 fn track(id: &str, kind: ClipType, clips: Vec<Clip>) -> Track {
     let mut t = Track::new(id, kind);
     t.clips = clips;
-    t,
-    locked: false,
+    t
 }
 
 fn intent_entry(track_index: Option<usize>, media_type: ClipType, start: i32) -> IntentClipEntry {
