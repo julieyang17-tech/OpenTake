@@ -42,6 +42,79 @@ pub struct ScriptAssemblyPlan {
     pub segments: Vec<ScriptAssemblySegment>,
 }
 
+/// Intro or a later main-film section of one episode.
+///
+/// A main section is intended to land around three to five minutes, but the
+/// model does not reject other lengths: an intro is short, and a rough cut
+/// often grows before the final duration is known. Ranges are half-open
+/// `[start_frame, end_frame)` so neighboring sections can touch.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EpisodeSegmentRole {
+    Intro,
+    Main,
+    Outro,
+}
+
+/// Named section of an episode. Segments are ordered by `start_frame` when
+/// saved so a later stitch can walk them without inventing a second timeline.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EpisodeSegment {
+    pub id: String,
+    pub name: String,
+    pub role: EpisodeSegmentRole,
+    pub start_frame: i32,
+    pub end_frame: i32,
+    #[serde(default)]
+    pub locked: bool,
+}
+
+impl EpisodeSegment {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.id.trim().is_empty() {
+            return Err("segment id is empty".into());
+        }
+        if self.name.trim().is_empty() {
+            return Err("segment name is empty".into());
+        }
+        if self.start_frame < 0 || self.end_frame <= self.start_frame {
+            return Err("segment range must be a non-empty half-open frame interval".into());
+        }
+        Ok(())
+    }
+
+    pub fn contains_range(&self, start_frame: i32, end_frame: i32) -> bool {
+        start_frame >= self.start_frame && end_frame <= self.end_frame && start_frame < end_frame
+    }
+}
+
+pub fn episode_segments_overlap(left: &EpisodeSegment, right: &EpisodeSegment) -> bool {
+    left.start_frame < right.end_frame && right.start_frame < left.end_frame
+}
+
+/// Suggested main-film length at `fps`: three minutes through five minutes.
+/// Callers may store a shorter or longer section; this is not a hard limit.
+pub fn recommended_main_segment_frames(fps: i32) -> (i32, i32) {
+    let fps = fps.max(1);
+    (3 * 60 * fps, 5 * 60 * fps)
+}
+
+/// Frame range for exporting one segment. `None` from the caller still means
+/// the whole timeline; an explicit frame range supplied by another command
+/// stays that command's responsibility.
+pub fn segment_export_range(timeline: &Timeline, segment_id: &str) -> Result<(i32, i32), String> {
+    let segment = timeline
+        .episode_segments
+        .iter()
+        .find(|segment| segment.id == segment_id)
+        .ok_or_else(|| format!("export segment was not found: {segment_id}"))?;
+    segment
+        .validate()
+        .map_err(|reason| format!("export segment {segment_id} is invalid: {reason}"))?;
+    Ok((segment.start_frame, segment.end_frame))
+}
+
 /// Durable non-secret record for a provider-hosted cloned voice. Provider
 /// credentials and reference audio bytes never enter the project document.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -110,6 +183,10 @@ pub struct Timeline {
     /// audit and are rejected by every generation path.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub voice_models: Vec<VoiceModelRecord>,
+    /// Intro plus the main-film sections of this episode. Empty projects stay
+    /// valid. Overlapping ranges are rejected by the editing command.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub episode_segments: Vec<EpisodeSegment>,
     #[serde(default)]
     pub tracks: Vec<Track>,
 }
@@ -146,6 +223,7 @@ impl Default for Timeline {
             nested_sequences: Vec::new(),
             script_assembly_plans: Vec::new(),
             voice_models: Vec::new(),
+            episode_segments: Vec::new(),
             tracks: Vec::new(),
         }
     }
@@ -156,6 +234,7 @@ impl Timeline {
     pub const NESTED_SEQUENCES_WIRE_FIELD: &'static str = "nestedSequences";
     pub const SCRIPT_ASSEMBLY_PLANS_WIRE_FIELD: &'static str = "scriptAssemblyPlans";
     pub const VOICE_MODELS_WIRE_FIELD: &'static str = "voiceModels";
+    pub const EPISODE_SEGMENTS_WIRE_FIELD: &'static str = "episodeSegments";
 
     pub fn new() -> Self {
         Timeline::default()
@@ -338,6 +417,8 @@ pub struct Track {
         deserialize_with = "deserialize_true_on_error"
     )]
     pub sync_locked: bool,
+    #[serde(default, deserialize_with = "deserialize_default_on_error")]
+    pub locked: bool,
     #[serde(default)]
     pub clips: Vec<Clip>,
 }
@@ -345,10 +426,17 @@ pub struct Track {
 impl Track {
     /// Persisted keys owned by Track's wire schema. Compatibility scanning
     /// consumes this metadata instead of duplicating field names downstream.
-    pub const WIRE_FIELDS: &'static [&'static str] =
-        &["id", "type", "muted", "hidden", "syncLocked", "clips"];
+    pub const WIRE_FIELDS: &'static [&'static str] = &[
+        "id",
+        "type",
+        "muted",
+        "hidden",
+        "syncLocked",
+        "locked",
+        "clips",
+    ];
     pub const TOLERANT_SCALAR_WIRE_FIELDS: &'static [&'static str] =
-        &["id", "muted", "hidden", "syncLocked"];
+        &["id", "muted", "hidden", "syncLocked", "locked"];
     pub const ID_WIRE_FIELD: &'static str = "id";
     pub const CLIPS_WIRE_FIELD: &'static str = "clips";
 
@@ -361,6 +449,7 @@ impl Track {
             muted: false,
             hidden: false,
             sync_locked: true,
+            locked: false,
             clips: Vec::new(),
         }
     }
@@ -692,5 +781,47 @@ mod tests {
         let loc = ClipLocation::new(2, 5);
         assert_eq!(loc.track_index, 2);
         assert_eq!(loc.clip_index, 5);
+    }
+
+    #[test]
+    fn episode_segments_round_trip_and_export_one_range() {
+        let mut timeline = Timeline::new();
+        timeline.fps = 30;
+        timeline.episode_segments.push(EpisodeSegment {
+            id: "intro".into(),
+            name: "片头".into(),
+            role: EpisodeSegmentRole::Intro,
+            start_frame: 0,
+            end_frame: 90,
+            locked: false,
+        });
+        timeline.episode_segments.push(EpisodeSegment {
+            id: "main-1".into(),
+            name: "主体一".into(),
+            role: EpisodeSegmentRole::Main,
+            start_frame: 90,
+            end_frame: 90 + 4 * 60 * 30,
+            locked: false,
+        });
+        let json = serde_json::to_string(&timeline).unwrap();
+        let restored: Timeline = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.episode_segments, timeline.episode_segments);
+        assert_eq!(
+            segment_export_range(&restored, "main-1").unwrap(),
+            (90, 90 + 4 * 60 * 30)
+        );
+        assert!(segment_export_range(&restored, "missing").is_err());
+
+        let legacy: Timeline =
+            serde_json::from_str(r#"{"fps":24,"width":1920,"height":1080,"tracks":[]}"#).unwrap();
+        assert!(legacy.episode_segments.is_empty());
+        assert_eq!(
+            recommended_main_segment_frames(30),
+            (3 * 60 * 30, 5 * 60 * 30)
+        );
+        assert!(!episode_segments_overlap(
+            &restored.episode_segments[0],
+            &restored.episode_segments[1]
+        ));
     }
 }

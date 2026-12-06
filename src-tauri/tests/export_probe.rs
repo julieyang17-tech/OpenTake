@@ -116,6 +116,7 @@ fn run_one(codec: ExportCodec, ext: &str, expect_codec: &str) {
         out_path: out.to_string_lossy().to_string(),
         codec,
         quality: ExportQuality::P720,
+        segment_id: None,
     };
     let summary = run_export(&tl, &manifest, &None, &req).expect("export failed");
     eprintln!("[probe] {expect_codec} summary: {summary:?}");

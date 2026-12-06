@@ -8,11 +8,14 @@
  * shows while a valid drag is over the region.
  */
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { PanelShell } from "../ui/PanelShell";
 import { Toolbar } from "../toolbar/Toolbar";
 import { TimelineContainer } from "./TimelineContainer";
+import { TimelineSegmentStrip } from "./TimelineSegmentStrip";
 import { MEDIA_DND_TYPE } from "../media/MediaPanel";
+import { orderedEpisodeSegments } from "../../lib/episodeSegments";
+import { validRange } from "../../lib/timelineRange";
 import { useMediaStore } from "../../store/mediaStore";
 import { useEditorUiStore } from "../../store/uiStore";
 import { useProjectStore } from "../../store/projectStore";
@@ -28,6 +31,8 @@ export function TimelineRegion() {
   const setPreviewMedia = useEditorUiStore((s) => s.setPreviewMedia);
   const activeNestedSequenceId = useEditorUiStore((s) => s.activeNestedSequenceId);
   const exitNestedSequence = useEditorUiStore((s) => s.exitNestedSequence);
+  const selectedClipIds = useEditorUiStore((s) => s.selectedClipIds);
+  const selectedTimelineRange = useEditorUiStore((s) => s.selectedTimelineRange);
   const rootTimeline = useProjectStore((s) => s.timeline);
   const activeSequence = rootTimeline.nestedSequences?.find(
     (sequence) => sequence.id === activeNestedSequenceId,
@@ -37,6 +42,11 @@ export function TimelineRegion() {
   // (exact track + frame span), so the whole-region highlight is suppressed to
   // avoid masking it.
   const hasTracks = (activeSequence?.timeline ?? rootTimeline).tracks.length > 0;
+  const hasRootClips = rootTimeline.tracks.some((track) => track.clips.length > 0);
+  const orderedSegments = useMemo(
+    () => orderedEpisodeSegments(rootTimeline),
+    [rootTimeline],
+  );
 
   const hasMediaPayload = (e: React.DragEvent) =>
     e.dataTransfer.types.includes(MEDIA_DND_TYPE);
@@ -66,6 +76,16 @@ export function TimelineRegion() {
   return (
     <PanelShell panel="timeline">
       <Toolbar />
+      {!activeSequence &&
+        (orderedSegments.length > 0 ||
+          validRange(selectedTimelineRange) !== null ||
+          selectedClipIds.size > 0) && (
+          <TimelineSegmentStrip
+            segments={orderedSegments}
+            fps={rootTimeline.fps}
+            hasClips={hasRootClips}
+          />
+        )}
       {activeSequence && (
         <div
           role="navigation"

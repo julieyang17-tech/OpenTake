@@ -4249,6 +4249,7 @@ mod tests {
                 out_path: out.to_string_lossy().into_owned(),
                 codec: crate::export::ExportCodec::H264,
                 quality: crate::export::ExportQuality::P720,
+                segment_id: None,
             },
         )
         .unwrap();
@@ -5347,6 +5348,7 @@ mod tests {
                 out_path: out.to_string_lossy().into_owned(),
                 codec: crate::export::ExportCodec::H264,
                 quality: crate::export::ExportQuality::P720,
+                segment_id: None,
             },
         )
         .unwrap();
@@ -5584,6 +5586,7 @@ mod tests {
                 out_path: out.to_string_lossy().into_owned(),
                 codec: crate::export::ExportCodec::H264,
                 quality: crate::export::ExportQuality::P720,
+                segment_id: None,
             },
         )
         .unwrap();

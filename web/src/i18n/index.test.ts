@@ -48,3 +48,24 @@ it("formats the video export type with the selected codec container", async () =
   runtime.useI18nStore.getState().setLocale("en");
   expect(runtime.t("export.mode.video", { ext: "mov" })).toBe("Video (.mov)");
 });
+
+it("keeps episode segment, workbench, director, style pack, memory, catalog, and export scope keys in parity across locales", async () => {
+  const { DICTS } = await import("./dict");
+  const matches = (key: string) =>
+    key.startsWith("segments.") ||
+    key.startsWith("workbench.") ||
+    key.startsWith("director.") ||
+    key.startsWith("stylePack.") ||
+    key.startsWith("directorMemory.") ||
+    key.startsWith("effectCatalog.") ||
+    key.startsWith("media.sound.") ||
+    key.startsWith("safeArea.") ||
+    key.startsWith("rangePatch.") ||
+    key.startsWith("slotSwap.") ||
+    key.startsWith("cueLink.") ||
+    key.startsWith("export.scope");
+  const zhKeys = Object.keys(DICTS["zh-CN"]).filter(matches).sort();
+  const enKeys = Object.keys(DICTS.en).filter(matches).sort();
+  expect(zhKeys).toEqual(enKeys);
+  expect(zhKeys.length).toBeGreaterThan(185);
+});

@@ -67,7 +67,9 @@ pub mod process_tree {
     pub use opentake_process_tree::{configure_command, ProcessTree};
 }
 pub mod proxy;
+pub mod screening;
 pub mod search;
+pub mod segment_concat;
 pub mod thumbnail;
 pub mod timecode;
 pub mod transcribe;

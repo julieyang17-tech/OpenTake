@@ -16,8 +16,13 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../i18n", () => ({
-  useT: () => (key: string, vars?: Record<string, string | number>) =>
-    key === "export.mode.video" ? `Video (.${vars?.ext ?? "mp4"})` : key,
+  useT: () => (key: string, vars?: Record<string, string | number>) => {
+    if (key === "export.mode.video") return `Video (.${vars?.ext ?? "mp4"})`;
+    if (key === "export.scope.segmentOption") {
+      return `${vars?.role ?? ""}: ${vars?.name ?? ""} (${vars?.range ?? ""})`;
+    }
+    return key;
+  },
 }));
 
 vi.mock("../../lib/api", () => ({
@@ -77,6 +82,7 @@ beforeEach(() => {
   localStorage.clear();
   useEditorUiStore.setState({
     exportDialogOpen: true,
+    exportSegmentId: null,
     toast: null,
   });
   useProjectStore.setState({
@@ -483,5 +489,57 @@ describe("ExportDialog control acceptance", () => {
       '[role="alert"][aria-live="assertive"][aria-atomic="true"]',
     );
     expect(alert?.textContent).toBe("encoder unavailable");
+  });
+
+  it("exports a selected or pre-targeted episode segment and omits segmentId for the full timeline", async () => {
+    useProjectStore.setState({
+      projectPath: "/tmp/My Film.opentake",
+      timeline: {
+        fps: 30,
+        width: 1920,
+        height: 1080,
+        settingsConfigured: true,
+        episodeSegments: [
+          { id: "intro", name: "片头", role: "intro", startFrame: 0, endFrame: 90 },
+          { id: "main-1", name: "正片 1", role: "main", startFrame: 90, endFrame: 300 },
+        ],
+        tracks: [],
+      },
+    });
+    useEditorUiStore.getState().openExportDialogForSegment("main-1");
+    await renderDialog();
+
+    await act(async () => {
+      buttonWithText("export.run").click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        defaultPath: "/tmp/My Film-正片 1.mp4",
+      }),
+    );
+    expect(mocks.exportVideo).toHaveBeenLastCalledWith(
+      { outPath: "/tmp/render.mp4", codec: "h264", quality: "1080p", segmentId: "main-1" },
+      "video-operation-1",
+    );
+
+    await act(async () => useEditorUiStore.getState().setExportDialogOpen(true));
+    await chooseDropdown("export.scope", "export.scope.fullTimeline");
+    await act(async () => {
+      buttonWithText("export.run").click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mocks.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        defaultPath: "/tmp/My Film.mp4",
+      }),
+    );
+    expect(mocks.exportVideo).toHaveBeenLastCalledWith(
+      { outPath: "/tmp/render.mp4", codec: "h264", quality: "1080p" },
+      "video-operation-1",
+    );
   });
 });

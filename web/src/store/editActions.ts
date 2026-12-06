@@ -18,6 +18,7 @@ import { buildInsertPlan, type InsertPlan } from "../lib/timelineInsert";
 import { checkProjectSettings } from "../lib/projectSettings";
 import { expandLinkGroup } from "../components/timeline/hitTest";
 import { useClipboardStore } from "./clipboardStore";
+import { useTimelineLockStore } from "./timelineLockStore";
 import { t } from "../i18n";
 import type {
   CaptionEntryReq,
@@ -32,12 +33,15 @@ import type {
   ColorGradeInput,
   Crop,
   EffectInput,
+  EpisodeSegment,
   EditResult,
   EditRequest,
   FrameRangeReq,
   Interpolation,
   KeyframePayloadReq,
   KeyframeProperty,
+  ProtectedField,
+  UserRoughCutItemReq,
   KeyframeValueReq,
   MaskInput,
   LutReference,
@@ -83,6 +87,10 @@ export const EDIT_GESTURE_COMMAND_MATRIX = [
   { gesture: "freeze frame", action: "freezeFrame", requestType: "freezeFrame", backend: "FreezeFrame" },
   { gesture: "trim handle commit", action: "trimClips", requestType: "trimClips", backend: "TrimClips" },
   { gesture: "inspector property commit", action: "setClipProperties", requestType: "setClipProperties", backend: "SetClipProperties" },
+  { gesture: "protect manual text or position", action: "setProtectedFields", requestType: "setProtectedFields", backend: "SetProtectedFields" },
+  { gesture: "place user-ordered rough cut", action: "placeUserRoughCut", requestType: "placeUserRoughCut", backend: "PlaceUserRoughCut" },
+  { gesture: "name an episode segment", action: "upsertEpisodeSegment", requestType: "upsertEpisodeSegment", backend: "UpsertEpisodeSegment" },
+  { gesture: "remove an episode segment", action: "removeEpisodeSegment", requestType: "removeEpisodeSegment", backend: "RemoveEpisodeSegment" },
   { gesture: "canvas transform commit", action: "setTransformAtFrame", requestType: "setTransformAtFrame", backend: "SetTransformAtFrame" },
   { gesture: "replace keyframe lane", action: "setKeyframes", requestType: "setKeyframes", backend: "SetKeyframes" },
   { gesture: "stamp keyframe", action: "stampKeyframe", requestType: "stampKeyframe", backend: "StampKeyframe" },
@@ -157,6 +165,8 @@ const ROOT_SCOPED_EDIT_REQUEST_TYPES = new Set<EditRequest["type"]>([
   "renameNestedSequence",
   "dissolveNestedSequence",
   "placeMedia",
+  "upsertEpisodeSegment",
+  "removeEpisodeSegment",
   "createFolder",
   "moveToFolder",
   "renameMedia",
@@ -302,8 +312,44 @@ export function buildMediaInsertPlan(
   );
 }
 
+/** Guard manual timeline mutations against frontend-locked tracks. */
+function isBlockedByLockedTrack(
+  clipIds: readonly string[],
+  targetTrackIndexes: readonly number[] = [],
+): boolean {
+  const locked = useTimelineLockStore.getState().lockedTrackIds;
+  if (locked.length === 0) return false;
+  const lockedSet = new Set(locked);
+  const tracks = useProjectStore.getState().timeline.tracks;
+  for (const idx of targetTrackIndexes) {
+    const target = tracks[idx];
+    if (target && lockedSet.has(target.id)) {
+      useEditorUiStore.getState().pushToast(t("rangePatch.trackLockedEditBlocked"));
+      return true;
+    }
+  }
+  if (clipIds.length === 0) return false;
+  const idSet = new Set(clipIds);
+  for (const track of tracks) {
+    if (!lockedSet.has(track.id)) continue;
+    if (track.clips.some((clip) => idSet.has(clip.id))) {
+      useEditorUiStore.getState().pushToast(t("rangePatch.trackLockedEditBlocked"));
+      return true;
+    }
+  }
+  return false;
+}
+
 export async function moveClips(moves: ClipMoveReq[]) {
   if (moves.length === 0) return;
+  if (
+    isBlockedByLockedTrack(
+      moves.map((m) => m.clipId),
+      moves.map((m) => m.toTrack),
+    )
+  ) {
+    return;
+  }
   await applyAndRefresh({ type: "moveClips", moves });
 }
 
@@ -362,16 +408,19 @@ export async function pasteClips(entries: PasteClipEntryReq[]) {
 
 export async function removeClips(clipIds: string[]) {
   if (clipIds.length === 0) return;
+  if (isBlockedByLockedTrack(clipIds)) return;
   await applyAndRefresh({ type: "removeClips", clipIds });
 }
 
 export async function splitClip(clipId: string, atFrame: number) {
+  if (isBlockedByLockedTrack([clipId])) return;
   await applyAndRefresh({ type: "splitClip", clipId, atFrame });
 }
 
 /** Split every requested target in one backend transaction and one Undo step. */
 export async function splitClips(clipIds: string[], atFrame: number) {
   if (clipIds.length === 0) return;
+  if (isBlockedByLockedTrack(clipIds)) return;
   await applyAndRefresh({ type: "splitClips", clipIds, atFrame });
 }
 
@@ -397,6 +446,7 @@ export async function freezeClipAtPlayhead(
 
 export async function trimClips(edits: TrimEditReq[]) {
   if (edits.length === 0) return;
+  if (isBlockedByLockedTrack(edits.map((e) => e.clipId))) return;
   await applyAndRefresh({ type: "trimClips", edits });
 }
 
@@ -407,6 +457,38 @@ export async function setClipProperties(
 ) {
   if (clipIds.length === 0) return;
   await applyAndRefresh({ type: "setClipProperties", clipIds, properties }, context);
+}
+
+export async function setProtectedFields(clipId: string, fields: ProtectedField[]) {
+  await applyAndRefresh({ type: "setProtectedFields", clipId, fields });
+}
+
+export async function placeUserRoughCut(
+  items: UserRoughCutItemReq[],
+  title: string,
+  titleDurationFrames: number,
+  afterSegmentId?: string,
+) {
+  if (items.length === 0) return;
+  const trimmed = title.trim();
+  return applyAndRefresh(
+    {
+      type: "placeUserRoughCut",
+      items,
+      title: trimmed.length > 0 ? trimmed : undefined,
+      titleDurationFrames,
+      ...(afterSegmentId ? { afterSegmentId } : {}),
+    },
+    afterSegmentId ? { root: true } : undefined,
+  );
+}
+
+export async function upsertEpisodeSegment(segment: EpisodeSegment) {
+  return applyAndRefresh({ type: "upsertEpisodeSegment", segment });
+}
+
+export async function removeEpisodeSegment(segmentId: string) {
+  return applyAndRefresh({ type: "removeEpisodeSegment", segmentId });
 }
 
 /** Commit one on-canvas transform gesture at an absolute timeline frame.
@@ -647,12 +729,14 @@ export async function setKeyframeInterpolation(
 /** Ripple-delete project-frame ranges on a track, closing the gaps. */
 export async function rippleDeleteRanges(trackIndex: number, ranges: FrameRangeReq[]) {
   if (ranges.length === 0) return;
+  if (isBlockedByLockedTrack([], [trackIndex])) return;
   await applyAndRefresh({ type: "rippleDeleteRanges", trackIndex, ranges });
 }
 
 /** Ripple-delete selected clips as one atomic/undoable request. */
 export async function rippleDeleteClips(clipIds: string[]) {
   if (clipIds.length === 0) return;
+  if (isBlockedByLockedTrack(clipIds)) return;
   await applyAndRefresh({ type: "rippleDeleteClips", clipIds });
 }
 
@@ -691,6 +775,7 @@ export async function deleteFolder(folderIds: string[], expected?: ProjectEditId
  *  The backend intentionally consumes only `clipId` + `mediaRef`; it does not
  *  rewrite trim, duration, or type metadata. */
 export async function swapMedia(clipId: string, mediaRef: string) {
+  if (isBlockedByLockedTrack([clipId])) return;
   await applyAndRefresh({ type: "swapMedia", clipId, mediaRef });
 }
 
@@ -706,7 +791,7 @@ export async function applyAutomationCommands(commands: EditRequest[]) {
 
 export async function applySmartReframe(clipIds: string[], crop: Crop, transform?: Transform) {
   if (clipIds.length === 0) return;
-  await setClipProperties(clipIds, { crop, transform });
+  await setClipProperties(clipIds, { crop, transform, respectProtectedFields: true });
 }
 
 export async function addClipsToBeatFrames(entries: ClipEntryReq[], beatFrames: number[]) {

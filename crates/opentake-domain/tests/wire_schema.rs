@@ -3,7 +3,8 @@ use std::collections::BTreeSet;
 use opentake_domain::{
     AnimPair, AudioDenoise, CaptionTranslationInput, ChromaKey, Clip, ClipType, ColorGrade, Crop,
     DenoiseMode, Effect, Fill, Interpolation, Keyframe, KeyframeTrack, LoudnessNormalization,
-    LutReference, Mask, Rgba, Shadow, StabilizationKeyframe, StabilizationTrack, TextAlignment,
+    LutReference, Mask, ProtectedField, Rgba, Shadow, StabilizationKeyframe, StabilizationTrack,
+    TextAlignment,
     TextStyle, Track, Transform, Transition, TransitionKind,
 };
 use serde::Serialize;
@@ -40,8 +41,9 @@ fn full_text_style() -> TextStyle {
             offset_y: 3.0,
             blur: 4.0,
         },
-        background: Fill::new(true, Rgba::new(0.3, 0.4, 0.5, 0.6)),
-        border: Fill::new(true, Rgba::new(0.4, 0.5, 0.6, 0.7)),
+        background: Fill::new(true, Rgba::new(0.3, 0.4, 0.5, 0.6)).with_corner_radius(12.0),
+        border: Fill::new(true, Rgba::new(0.4, 0.5, 0.6, 0.7)).with_corner_radius(4.0),
+        line_height: Some(1.35),
     }
 }
 
@@ -76,6 +78,7 @@ fn full_clip() -> Clip {
     clip.link_group_id = Some("link".to_owned());
     clip.caption_group_id = Some("caption".to_owned());
     clip.nested_sequence_id = Some("sequence".to_owned());
+    clip.protected_fields = vec![ProtectedField::TextFontSize];
     clip.text_content = Some("text".to_owned());
     clip.text_style = Some(full_text_style());
     clip.caption_translation_input = Some(CaptionTranslationInput {
@@ -162,6 +165,7 @@ fn wire_field_descriptors_match_fully_populated_serialization() {
     track.muted = true;
     track.hidden = true;
     track.sync_locked = false;
+    track.locked = true;
     track.clips.push(clip.clone());
 
     assert_schema(&clip, Clip::WIRE_FIELDS);

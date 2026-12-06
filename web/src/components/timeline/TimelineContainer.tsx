@@ -41,6 +41,7 @@ import { ClipContextMenu } from "./ClipContextMenu";
 import { TimelineRangeContextMenu } from "./TimelineRangeContextMenu";
 import { SwapMediaPicker } from "./SwapMediaPicker";
 import { MEDIA_DND_TYPE } from "../media/MediaPanel";
+import { findSlotSwapTarget } from "../../lib/slotSwap";
 import { getDraggingMedia, setDraggingMedia } from "../../lib/mediaDragState";
 import { getDraggingMomentRange, setDraggingMomentRange } from "../../lib/momentDragState";
 import { maybeSnapFeedback } from "../../lib/haptic";
@@ -2371,6 +2372,30 @@ export function TimelineContainer() {
       // asset's standalone preview.
       useEditorUiStore.getState().setPreviewMedia(null);
       if (!item) return;
+      // Slot Swap: holding Option/Alt (or enabling the timeline Slot Swap toggle)
+      // while dropping compatible media onto an existing clip replaces its media
+      // in place, preserving original slot duration and timing without calling AI.
+      if (!momentRange && (e.altKey || useEditorUiStore.getState().slotSwapMode)) {
+        const { docX, docY } = toDoc(e);
+        const dropTarget = dropTargetAt(timeline, docY, trackHeights);
+        if (dropTarget.kind === "existing") {
+          const dropFrame = Math.max(0, frameAt(docX, zoomScale));
+          const swapTarget = findSlotSwapTarget(
+            useProjectStore.getState().timeline,
+            dropTarget.trackIndex,
+            dropFrame,
+            item,
+          );
+          if (swapTarget) {
+            void edit.swapMedia(swapTarget.id, item.id).then(() => {
+              useEditorUiStore
+                .getState()
+                .pushToast(t("slotSwap.swapped", { name: item.name }));
+            });
+            return;
+          }
+        }
+      }
       // Ripple-insert modifier (upstream `performDragOperation`: `let ripple =
       // mods.contains(.command)`). ⌘/Ctrl held at drop → push existing clips
       // right and insert at the drop frame instead of overwriting. Only applies

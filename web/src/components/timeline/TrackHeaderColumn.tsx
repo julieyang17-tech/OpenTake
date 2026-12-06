@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Eye, EyeOff, Volume2, VolumeX, Link, Unlink } from "lucide-react";
+import { Eye, EyeOff, Volume2, VolumeX, Link, Unlink, Lock, Unlock } from "lucide-react";
 import { Icon } from "../ui/Icon";
 import { useT } from "../../i18n";
 import { LAYOUT, TRACK_SIZE } from "../../lib/theme";
@@ -16,6 +16,7 @@ import { trackDisplayLabel, firstAudioIndex } from "../../lib/zones";
 import { trackDisplayHeight } from "../../lib/geometry";
 import { useEditorUiStore } from "../../store/uiStore";
 import { setTrackProps, swapTracks } from "../../store/editActions";
+import { useTimelineLockStore } from "../../store/timelineLockStore";
 import type { Timeline } from "../../lib/types";
 
 interface Props {
@@ -133,6 +134,8 @@ const TRACK_RESIZE_HIT_TARGET = 24;
 function TrackHeaderRow(p: RowProps) {
   const t = useT();
   const pushToast = useEditorUiStore((s) => s.pushToast);
+  const editLocked = useTimelineLockStore((s) => s.lockedTrackIds.includes(p.trackId));
+  const toggleTrackLock = useTimelineLockStore((s) => s.toggleTrackLock);
   const rowRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     startY: number;
@@ -334,6 +337,28 @@ function TrackHeaderRow(p: RowProps) {
           }}
         >
           <Icon icon={p.syncLocked ? Link : Unlink} size={11} />
+        </button>
+        <button
+          type="button"
+          data-track-action="edit-lock"
+          data-track-index={p.index}
+          aria-label={editLocked ? t("rangePatch.unlockTrack") : t("rangePatch.lockTrack")}
+          aria-pressed={editLocked}
+          title={editLocked ? t("rangePatch.unlockTrack") : t("rangePatch.lockTrack")}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => toggleTrackLock(p.trackId)}
+          className="hover-area"
+          style={{
+            width: 24,
+            height: 24,
+            color: editLocked ? "var(--accent-primary)" : iconColor(false),
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
+          }}
+        >
+          <Icon icon={editLocked ? Lock : Unlock} size={11} />
         </button>
       </div>
       {menu &&

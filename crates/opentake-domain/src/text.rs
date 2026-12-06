@@ -169,21 +169,33 @@ impl Shadow {
 /// Toggleable solid color — used for the text box background and border.
 /// Defaults to disabled with opaque white (matches upstream `Fill()`).
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Fill {
     #[serde(default)]
     pub enabled: bool,
     #[serde(default)]
     pub color: Rgba,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corner_radius: Option<f64>,
 }
 
 impl Fill {
     /// Persisted keys owned by Fill's wire schema.
-    pub const WIRE_FIELDS: &'static [&'static str] = &["enabled", "color"];
+    pub const WIRE_FIELDS: &'static [&'static str] = &["enabled", "color", "cornerRadius"];
     pub const TOLERANT_SCALAR_WIRE_FIELDS: &'static [&'static str] = &["enabled"];
     pub const COLOR_WIRE_FIELD: &'static str = "color";
 
     pub fn new(enabled: bool, color: Rgba) -> Self {
-        Fill { enabled, color }
+        Fill {
+            enabled,
+            color,
+            corner_radius: None,
+        }
+    }
+
+    pub fn with_corner_radius(mut self, corner_radius: f64) -> Self {
+        self.corner_radius = Some(corner_radius);
+        self
     }
 }
 
@@ -237,6 +249,8 @@ pub struct TextStyle {
         deserialize_with = "deserialize_border_on_error"
     )]
     pub border: Fill,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_height: Option<f64>,
 }
 
 impl TextStyle {
@@ -251,6 +265,7 @@ impl TextStyle {
         "shadow",
         "background",
         "border",
+        "lineHeight",
     ];
     pub const TOLERANT_SCALAR_WIRE_FIELDS: &'static [&'static str] =
         &["fontName", "fontSize", "fontScale", "alignment"];
@@ -270,7 +285,37 @@ impl Default for TextStyle {
             shadow: Shadow::default(),
             background: Fill::new(false, Rgba::new(0.0, 0.0, 0.0, 0.6)),
             border: Fill::new(false, Rgba::new(0.0, 0.0, 0.0, 1.0)),
+            line_height: None,
         }
+    }
+}
+
+/// A partial text-style write. Unset fields keep the clip's current values,
+/// so changing font size does not reset color, alignment, shadow, or fills.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TextStylePatch {
+    pub font_name: Option<String>,
+    pub font_size: Option<f64>,
+    pub font_scale: Option<f64>,
+    pub color: Option<Rgba>,
+    pub alignment: Option<TextAlignment>,
+    pub shadow: Option<Shadow>,
+    pub background: Option<Fill>,
+    pub border: Option<Fill>,
+    pub line_height: Option<f64>,
+}
+
+impl TextStylePatch {
+    pub fn is_empty(&self) -> bool {
+        self.font_name.is_none()
+            && self.font_size.is_none()
+            && self.font_scale.is_none()
+            && self.color.is_none()
+            && self.alignment.is_none()
+            && self.shadow.is_none()
+            && self.background.is_none()
+            && self.border.is_none()
+            && self.line_height.is_none()
     }
 }
 

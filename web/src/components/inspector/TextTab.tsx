@@ -11,9 +11,10 @@ import { AlignCenter, AlignLeft, AlignRight, type LucideIcon } from "lucide-reac
 import * as edit from "../../store/editActions";
 import { Icon } from "../ui/Icon";
 import { ScrubbableNumberField } from "./ScrubbableNumberField";
+import { CueLinkSection } from "./CueLinkSection";
 import { RADIUS, SPACE } from "../../lib/theme";
 import type { TFunction } from "../../i18n";
-import type { Clip, Rgba, TextAlignment, TextStyle } from "../../lib/types";
+import type { Clip, ProtectedField, Rgba, TextAlignment, TextStyle, TextStylePatch } from "../../lib/types";
 
 const COLOR_SWATCH_SIZE = SPACE.lgXl;
 
@@ -35,11 +36,14 @@ function completeTextStyle(style: TextStyle | undefined): TextStyle {
     background: {
       enabled: style?.background?.enabled ?? false,
       color: { r: 0, g: 0, b: 0, a: 0.6, ...style?.background?.color },
+      cornerRadius: style?.background?.cornerRadius,
     },
     border: {
       enabled: style?.border?.enabled ?? false,
       color: { r: 0, g: 0, b: 0, a: 1, ...style?.border?.color },
+      cornerRadius: style?.border?.cornerRadius,
     },
+    lineHeight: style?.lineHeight,
   };
 }
 
@@ -62,6 +66,80 @@ const ALIGN_ICON: Record<TextAlignment, LucideIcon> = {
   right: AlignRight,
 };
 
+interface TextPalettePreset {
+  id: string;
+  labelKey: string;
+  swatchFg: string;
+  swatchBg: string;
+  color: Rgba;
+  background: { enabled: boolean; color: Rgba };
+  border: { enabled: boolean; color: Rgba };
+  shadow: { enabled: boolean; color: Rgba; offsetX: number; offsetY: number; blur: number };
+}
+
+const TEXT_PALETTE_PRESETS: readonly TextPalettePreset[] = [
+  {
+    id: "cozyCream",
+    labelKey: "workbench.palette.cozyCream",
+    swatchFg: "#FFF9F0",
+    swatchBg: "#4B382A",
+    color: { r: 1, g: 0.976, b: 0.941, a: 1 },
+    background: { enabled: false, color: { r: 0.294, g: 0.22, b: 0.165, a: 0.72 } },
+    border: { enabled: false, color: { r: 0.294, g: 0.22, b: 0.165, a: 1 } },
+    shadow: { enabled: true, color: { r: 0.18, g: 0.12, b: 0.08, a: 0.75 }, offsetX: 0, offsetY: 2, blur: 8 },
+  },
+  {
+    id: "warmCard",
+    labelKey: "workbench.palette.warmCard",
+    swatchFg: "#2A211C",
+    swatchBg: "#FBF4E9",
+    color: { r: 0.165, g: 0.129, b: 0.11, a: 1 },
+    background: { enabled: true, color: { r: 0.984, g: 0.957, b: 0.914, a: 0.92 } },
+    border: { enabled: false, color: { r: 0, g: 0, b: 0, a: 1 } },
+    shadow: { enabled: false, color: { r: 0, g: 0, b: 0, a: 0.3 }, offsetX: 0, offsetY: 2, blur: 4 },
+  },
+  {
+    id: "highlightYellow",
+    labelKey: "workbench.palette.highlightYellow",
+    swatchFg: "#FFE066",
+    swatchBg: "#18181B",
+    color: { r: 1, g: 0.878, b: 0.4, a: 1 },
+    background: { enabled: true, color: { r: 0.094, g: 0.094, b: 0.106, a: 0.82 } },
+    border: { enabled: false, color: { r: 0, g: 0, b: 0, a: 1 } },
+    shadow: { enabled: true, color: { r: 0, g: 0, b: 0, a: 0.65 }, offsetX: 0, offsetY: 2, blur: 6 },
+  },
+  {
+    id: "cleanStroke",
+    labelKey: "workbench.palette.cleanStroke",
+    swatchFg: "#FFFFFF",
+    swatchBg: "#111111",
+    color: { r: 1, g: 1, b: 1, a: 1 },
+    background: { enabled: false, color: { r: 0, g: 0, b: 0, a: 0.6 } },
+    border: { enabled: true, color: { r: 0.07, g: 0.07, b: 0.07, a: 1 } },
+    shadow: { enabled: true, color: { r: 0, g: 0, b: 0, a: 0.7 }, offsetX: 0, offsetY: 2, blur: 6 },
+  },
+  {
+    id: "mintTech",
+    labelKey: "workbench.palette.mintTech",
+    swatchFg: "#A7F3D0",
+    swatchBg: "#111827",
+    color: { r: 0.655, g: 0.953, b: 0.816, a: 1 },
+    background: { enabled: true, color: { r: 0.067, g: 0.094, b: 0.153, a: 0.86 } },
+    border: { enabled: false, color: { r: 0, g: 0, b: 0, a: 1 } },
+    shadow: { enabled: false, color: { r: 0, g: 0, b: 0, a: 0.5 }, offsetX: 0, offsetY: 2, blur: 4 },
+  },
+  {
+    id: "coralNote",
+    labelKey: "workbench.palette.coralNote",
+    swatchFg: "#FFF5F5",
+    swatchBg: "#C2410C",
+    color: { r: 1, g: 0.96, b: 0.96, a: 1 },
+    background: { enabled: true, color: { r: 0.76, g: 0.255, b: 0.047, a: 0.88 } },
+    border: { enabled: false, color: { r: 0, g: 0, b: 0, a: 1 } },
+    shadow: { enabled: true, color: { r: 0, g: 0, b: 0, a: 0.45 }, offsetX: 0, offsetY: 2, blur: 6 },
+  },
+];
+
 export function TextTab({ clip, t }: { clip: Clip; t: TFunction }) {
   const [value, setValue] = useState(clip.textContent ?? "");
   const [style, setStyle] = useState<TextStyle>(() => completeTextStyle(clip.textStyle));
@@ -79,10 +157,52 @@ export function TextTab({ clip, t }: { clip: Clip; t: TFunction }) {
     void edit.setClipProperties([clip.id], { textContent: value });
   };
 
-  // Commit a whole new style (style edits are immediate, like the grade panel).
-  const commitStyle = (next: TextStyle) => {
+  // Patch only the changed style fields so an unrelated manual choice stays.
+  const commitStyle = (next: TextStyle, patch: TextStylePatch) => {
     setStyle(next);
-    void edit.setClipProperties([clip.id], { textStyle: next });
+    void edit.setClipProperties([clip.id], { textStylePatch: patch });
+  };
+
+  const commitPosition = (axis: "centerX" | "centerY", nextValue: number) => {
+    void edit.setClipProperties([clip.id], {
+      transform: { ...clip.transform, [axis]: nextValue },
+    });
+  };
+
+  const managed = new Set<ProtectedField>([
+    "textFontName",
+    "textFontSize",
+    "textFontScale",
+    "textColor",
+    "textAlignment",
+    "textShadow",
+    "textBackground",
+    "textBorder",
+    "transformPosition",
+  ]);
+  const locked = new Set(clip.protectedFields ?? []);
+  const sizeLocked = locked.has("textFontSize");
+  const styleLocked = (
+    ["textFontName", "textFontScale", "textColor", "textAlignment", "textShadow", "textBackground", "textBorder"] as const
+  ).every((field) => locked.has(field));
+  const positionLocked = locked.has("transformPosition");
+  const writeLocks = (next: { size: boolean; style: boolean; position: boolean }) => {
+    const kept = (clip.protectedFields ?? []).filter((field) => !managed.has(field));
+    const fields: ProtectedField[] = [...kept];
+    if (next.size) fields.push("textFontSize");
+    if (next.style) {
+      fields.push(
+        "textFontName",
+        "textFontScale",
+        "textColor",
+        "textAlignment",
+        "textShadow",
+        "textBackground",
+        "textBorder",
+      );
+    }
+    if (next.position) fields.push("transformPosition");
+    void edit.setProtectedFields(clip.id, fields);
   };
 
   return (
@@ -119,7 +239,7 @@ export function TextTab({ clip, t }: { clip: Clip; t: TFunction }) {
           <select
             aria-label={t("inspector.field.fontFamily")}
             value={style.fontName}
-            onChange={(e) => commitStyle({ ...style, fontName: e.target.value })}
+            onChange={(e) => commitStyle({ ...style, fontName: e.target.value }, { fontName: e.target.value })}
             style={{
               maxWidth: 120,
               fontSize: "var(--fs-sm)",
@@ -142,24 +262,114 @@ export function TextTab({ clip, t }: { clip: Clip; t: TFunction }) {
         </Row>
 
         <Row label={t("inspector.field.fontSize")}>
-          <ScrubbableNumberField
-            ariaLabel={t("inspector.field.fontSize")}
-            value={style.fontSize}
-            min={4}
-            max={512}
-            sensitivity={0.5}
-            format={(v) => v.toFixed(0)}
-            width={56}
-            onCommit={(v) => commitStyle({ ...style, fontSize: v })}
-          />
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+            <button
+              type="button"
+              data-testid="text-font-size-dec"
+              aria-label={t("workbench.fontSizeDecrease")}
+              onClick={() => {
+                const next = Math.max(4, Math.round(style.fontSize) - 4);
+                commitStyle({ ...style, fontSize: next }, { fontSize: next });
+              }}
+              style={{
+                width: 22,
+                height: 22,
+                borderRadius: "var(--radius-xs)",
+                border: "var(--bw-thin) solid var(--border-primary)",
+                background: "var(--bg-raised)",
+                color: "var(--text-primary)",
+                fontSize: "var(--fs-xs)",
+                cursor: "pointer",
+              }}
+            >
+              −
+            </button>
+            <ScrubbableNumberField
+              ariaLabel={t("inspector.field.fontSize")}
+              value={style.fontSize}
+              min={4}
+              max={512}
+              sensitivity={0.5}
+              format={(v) => v.toFixed(0)}
+              width={56}
+              onCommit={(v) => commitStyle({ ...style, fontSize: v }, { fontSize: v })}
+            />
+            <button
+              type="button"
+              data-testid="text-font-size-inc"
+              aria-label={t("workbench.fontSizeIncrease")}
+              onClick={() => {
+                const next = Math.min(512, Math.round(style.fontSize) + 4);
+                commitStyle({ ...style, fontSize: next }, { fontSize: next });
+              }}
+              style={{
+                width: 22,
+                height: 22,
+                borderRadius: "var(--radius-xs)",
+                border: "var(--bw-thin) solid var(--border-primary)",
+                background: "var(--bg-raised)",
+                color: "var(--text-primary)",
+                fontSize: "var(--fs-xs)",
+                cursor: "pointer",
+              }}
+            >
+              +
+            </button>
+          </div>
         </Row>
 
         <Row label={t("inspector.field.textColor")}>
           <ColorSwatch
             label={t("inspector.field.textColor")}
             color={style.color}
-            onCommit={(color) => commitStyle({ ...style, color })}
+            onCommit={(color) => commitStyle({ ...style, color }, { color })}
           />
+        </Row>
+
+        <Row label={t("workbench.palette.label")}>
+          <div data-testid="text-palette-presets" style={{ display: "inline-flex", gap: 4 }}>
+            {TEXT_PALETTE_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                data-palette-preset={preset.id}
+                title={t(preset.labelKey)}
+                aria-label={t(preset.labelKey)}
+                onClick={() =>
+                  commitStyle(
+                    {
+                      ...style,
+                      color: preset.color,
+                      background: preset.background,
+                      border: preset.border,
+                      shadow: preset.shadow,
+                    },
+                    {
+                      color: preset.color,
+                      background: preset.background,
+                      border: preset.border,
+                      shadow: preset.shadow,
+                    },
+                  )
+                }
+                style={{
+                  width: 22,
+                  height: 20,
+                  padding: 0,
+                  borderRadius: "var(--radius-xs)",
+                  border: "var(--bw-thin) solid var(--border-primary)",
+                  background: preset.swatchBg,
+                  color: preset.swatchFg,
+                  fontSize: 10,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  lineHeight: 1,
+                }}
+              >
+                Aa
+              </button>
+            ))}
+          </div>
         </Row>
 
         <Row label={t("inspector.field.alignment")}>
@@ -170,9 +380,30 @@ export function TextTab({ clip, t }: { clip: Clip; t: TFunction }) {
                 align={a}
                 active={style.alignment === a}
                 title={t(`inspector.align.${a}`)}
-                onClick={() => commitStyle({ ...style, alignment: a })}
+                onClick={() => commitStyle({ ...style, alignment: a }, { alignment: a })}
               />
             ))}
+          </div>
+        </Row>
+
+        <Row label={t("workbench.lineHeight")}>
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <input
+              type="range"
+              aria-label={t("workbench.lineHeight")}
+              min={80}
+              max={240}
+              step={5}
+              value={Math.round((style.lineHeight ?? 1.2) * 100)}
+              onChange={(event) => {
+                const lh = Math.round(Number(event.target.value)) / 100;
+                commitStyle({ ...style, lineHeight: lh }, { lineHeight: lh });
+              }}
+              style={{ width: 80 }}
+            />
+            <span style={{ fontSize: "var(--fs-xxs)", color: "var(--text-secondary)", minWidth: 28 }}>
+              {(style.lineHeight ?? 1.2).toFixed(2)}x
+            </span>
           </div>
         </Row>
 
@@ -181,21 +412,76 @@ export function TextTab({ clip, t }: { clip: Clip; t: TFunction }) {
           enabled={style.background.enabled}
           color={style.background.color}
           onToggle={(enabled) =>
-            commitStyle({ ...style, background: { ...style.background, enabled } })
+            commitStyle(
+              { ...style, background: { ...style.background, enabled } },
+              { background: { ...style.background, enabled } },
+            )
           }
           onColor={(color) =>
-            commitStyle({ ...style, background: { ...style.background, color } })
+            commitStyle(
+              { ...style, background: { ...style.background, color } },
+              { background: { ...style.background, color } },
+            )
           }
         />
+        {style.background.enabled ? (
+          <>
+            <Row label={t("workbench.backgroundOpacity")}>
+              <input
+                type="range"
+                aria-label={t("workbench.backgroundOpacity")}
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round((style.background.color.a ?? 1) * 100)}
+                onChange={(event) => {
+                  const alpha = Math.max(0, Math.min(1, Number(event.target.value) / 100));
+                  const nextBg = { ...style.background, color: { ...style.background.color, a: alpha } };
+                  commitStyle({ ...style, background: nextBg }, { background: nextBg });
+                }}
+                style={{ width: 96 }}
+              />
+            </Row>
+            <Row label={t("workbench.backgroundCornerRadius")}>
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <input
+                  type="range"
+                  aria-label={t("workbench.backgroundCornerRadius")}
+                  min={0}
+                  max={48}
+                  step={2}
+                  value={Math.round(style.background.cornerRadius ?? 0)}
+                  onChange={(event) => {
+                    const radius = Math.max(0, Number(event.target.value));
+                    const nextBg = { ...style.background, cornerRadius: radius };
+                    commitStyle({ ...style, background: nextBg }, { background: nextBg });
+                  }}
+                  style={{ width: 80 }}
+                />
+                <span style={{ fontSize: "var(--fs-xxs)", color: "var(--text-secondary)", minWidth: 28 }}>
+                  {Math.round(style.background.cornerRadius ?? 0)}px
+                </span>
+              </div>
+            </Row>
+          </>
+        ) : null}
 
         <ToggleColorRow
           label={t("inspector.field.border")}
           enabled={style.border.enabled}
           color={style.border.color}
           onToggle={(enabled) =>
-            commitStyle({ ...style, border: { ...style.border, enabled } })
+            commitStyle(
+              { ...style, border: { ...style.border, enabled } },
+              { border: { ...style.border, enabled } },
+            )
           }
-          onColor={(color) => commitStyle({ ...style, border: { ...style.border, color } })}
+          onColor={(color) =>
+            commitStyle(
+              { ...style, border: { ...style.border, color } },
+              { border: { ...style.border, color } },
+            )
+          }
         />
 
         <ToggleColorRow
@@ -203,12 +489,108 @@ export function TextTab({ clip, t }: { clip: Clip; t: TFunction }) {
           enabled={style.shadow.enabled}
           color={style.shadow.color}
           onToggle={(enabled) =>
-            commitStyle({ ...style, shadow: { ...style.shadow, enabled } })
+            commitStyle(
+              { ...style, shadow: { ...style.shadow, enabled } },
+              { shadow: { ...style.shadow, enabled } },
+            )
           }
-          onColor={(color) => commitStyle({ ...style, shadow: { ...style.shadow, color } })}
+          onColor={(color) =>
+            commitStyle(
+              { ...style, shadow: { ...style.shadow, color } },
+              { shadow: { ...style.shadow, color } },
+            )
+          }
+        />
+        {style.shadow.enabled ? (
+          <Row label={t("workbench.shadowOpacity")}>
+            <input
+              type="range"
+              aria-label={t("workbench.shadowOpacity")}
+              min={0}
+              max={100}
+              step={5}
+              value={Math.round((style.shadow.color.a ?? 1) * 100)}
+              onChange={(event) => {
+                const alpha = Math.max(0, Math.min(1, Number(event.target.value) / 100));
+                const nextShadow = { ...style.shadow, color: { ...style.shadow.color, a: alpha } };
+                commitStyle({ ...style, shadow: nextShadow }, { shadow: nextShadow });
+              }}
+              style={{ width: 96 }}
+            />
+          </Row>
+        ) : null}
+
+        <Row label={t("workbench.positionX")}>
+          <ScrubbableNumberField
+            ariaLabel={t("workbench.positionX")}
+            value={clip.transform.centerX}
+            min={0}
+            max={1}
+            sensitivity={0.005}
+            format={(v) => v.toFixed(2)}
+            width={56}
+            onCommit={(v) => commitPosition("centerX", v)}
+          />
+        </Row>
+        <Row label={t("workbench.positionY")}>
+          <ScrubbableNumberField
+            ariaLabel={t("workbench.positionY")}
+            value={clip.transform.centerY}
+            min={0}
+            max={1}
+            sensitivity={0.005}
+            format={(v) => v.toFixed(2)}
+            width={56}
+            onCommit={(v) => commitPosition("centerY", v)}
+          />
+        </Row>
+      </div>
+
+      <div>
+        <SectionLabel label={t("workbench.lockTitle")} />
+        <p style={{ margin: "0 0 8px", fontSize: "var(--fs-xs)", color: "var(--text-tertiary)", lineHeight: 1.4 }}>
+          {t("workbench.lockHelp")}
+        </p>
+        <LockRow
+          label={t("workbench.lockSize")}
+          checked={sizeLocked}
+          onChange={(checked) => writeLocks({ size: checked, style: styleLocked, position: positionLocked })}
+        />
+        <LockRow
+          label={t("workbench.lockStyle")}
+          checked={styleLocked}
+          onChange={(checked) => writeLocks({ size: sizeLocked, style: checked, position: positionLocked })}
+        />
+        <LockRow
+          label={t("workbench.lockPosition")}
+          checked={positionLocked}
+          onChange={(checked) => writeLocks({ size: sizeLocked, style: styleLocked, position: checked })}
         />
       </div>
+
+      <CueLinkSection clip={clip} t={t} />
     </section>
+  );
+}
+
+function LockRow({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 28, fontSize: "var(--fs-xs)" }}>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      {label}
+    </label>
   );
 }
 

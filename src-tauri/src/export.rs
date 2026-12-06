@@ -141,6 +141,10 @@ pub struct ExportRequest {
     pub codec: ExportCodec,
     #[serde(default)]
     pub quality: ExportQuality,
+    /// When set, and no explicit `ExportRunOptions::frame_range` was supplied,
+    /// encode only this episode segment. `None` still exports the whole timeline.
+    #[serde(default)]
+    pub segment_id: Option<String>,
 }
 
 /// Summary of a completed export, returned to the front-end.
@@ -1630,6 +1634,22 @@ impl Drop for ExportOutputCleanup {
     }
 }
 
+pub(crate) fn requested_frame_range(
+    timeline: &opentake_domain::Timeline,
+    segment_id: Option<&str>,
+    explicit: Option<(i32, i32)>,
+) -> Result<Option<(i32, i32)>, String> {
+    if explicit.is_some() {
+        return Ok(explicit);
+    }
+    match segment_id {
+        Some(segment_id) => Ok(Some(opentake_domain::segment_export_range(
+            timeline, segment_id,
+        )?)),
+        None => Ok(None),
+    }
+}
+
 pub(crate) fn run_export_with_control(
     timeline: &opentake_domain::Timeline,
     manifest: &opentake_domain::MediaManifest,
@@ -1646,6 +1666,8 @@ pub(crate) fn run_export_with_control(
     let on_progress = options.on_progress;
     let defer_completion = options.defer_completion;
     let reserved_output = options.output_file.is_some();
+    options.frame_range =
+        requested_frame_range(timeline, req.segment_id.as_deref(), options.frame_range)?;
     let out_path = PathBuf::from(&req.out_path);
     let preset = resolve_preset(req.codec, req.quality, &out_path)?;
 
@@ -2845,6 +2867,7 @@ fn save_range_as_media_workflow(
         out_path: out_path.to_string_lossy().into_owned(),
         codec: ExportCodec::H264,
         quality: ExportQuality::P1080,
+        segment_id: None,
     };
     let project_dir_option = Some(project_dir.clone());
     let summary = run_export_with_control(
@@ -2981,6 +3004,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn segment_id_selects_one_range_and_an_explicit_range_wins() {
+        let mut timeline = opentake_domain::Timeline::new();
+        timeline
+            .episode_segments
+            .push(opentake_domain::EpisodeSegment {
+                id: "main-1".into(),
+                name: "主体一".into(),
+                role: opentake_domain::EpisodeSegmentRole::Main,
+                start_frame: 90,
+                end_frame: 180,
+                locked: false,
+            });
+        assert_eq!(requested_frame_range(&timeline, None, None).unwrap(), None);
+        assert_eq!(
+            requested_frame_range(&timeline, Some("main-1"), None).unwrap(),
+            Some((90, 180))
+        );
+        assert_eq!(
+            requested_frame_range(&timeline, Some("main-1"), Some((1, 2))).unwrap(),
+            Some((1, 2))
+        );
+        assert!(requested_frame_range(&timeline, Some("missing"), None).is_err());
+    }
+
+    #[test]
     fn owned_export_lease_preserves_cancellation_across_worker_handoff() {
         let control = ExportControl::default();
         let guard = control.try_begin("worker-handoff").unwrap();
@@ -3016,6 +3064,7 @@ mod tests {
                 out_path: output.to_string_lossy().into_owned(),
                 codec: ExportCodec::H264,
                 quality: ExportQuality::P720,
+                segment_id: None,
             },
             ExportRunOptions {
                 control: Some(&control),
