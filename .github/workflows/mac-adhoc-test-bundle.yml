@@ -17,7 +17,7 @@ jobs:
   bundle:
     name: Ad-hoc app and DMG
     if: github.repository == 'julieyang17-tech/OpenTake'
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 120
     env:
       CI: true
