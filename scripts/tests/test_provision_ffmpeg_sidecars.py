@@ -223,9 +223,11 @@ class ProvisionFfmpegSidecarsTests(unittest.TestCase):
         target = lock["targets"]["aarch64-apple-darwin"]
         for tool in ("ffmpeg", "ffprobe"):
             record = target[tool]
-            self.assertEqual(record["version"], "6.1.1")
+            self.assertEqual(record["version"], "9.1")
             self.assertRegex(record["sha256"], r"^[0-9a-f]{64}$")
-            self.assertTrue(record["url"].startswith("https://github.com/eugeneware/ffmpeg-static/"))
+            self.assertEqual(record["archive"]["format"], "zip")
+            self.assertEqual(record["archive"]["member"], tool)
+            self.assertRegex(record["archive"]["sha256"], r"^[0-9a-f]{64}$")
 
 
 if __name__ == "__main__":
